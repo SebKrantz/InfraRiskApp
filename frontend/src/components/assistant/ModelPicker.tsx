@@ -26,9 +26,16 @@ import type { AssistantChoice, AssistantMeta, AssistantProvider } from '../../ty
 const FLEX_NOTE =
   'Flex: about half the price, but slower (minutes per step); falls back to standard when busy.'
 
-const KEY_NOTE =
-  'Your key stays in this browser (this tab only, unless remembered). Each request sends it ' +
-  "to this app's server, which passes it to the provider for that request and never stores or logs it."
+// Where a user's key lives, said so that nobody reads "remember" as "kept on the server".
+const KEY_NOTES = [
+  'Your keys are kept only in your own web browser, on the computer or phone you are using ' +
+    "now — never on this website's server. Nobody else, and no other browser, computer or " +
+    'phone, can see or use them.',
+  'Unticked, they are forgotten when you close this tab. Ticked, they stay in this browser ' +
+    "until you click Remove or untick the box. Don't tick it on a shared computer.",
+  "When you send a message, the key goes to this website's server, which passes it on to the " +
+    'AI provider for that request only and never stores or logs it.',
+]
 
 const selectCls =
   'min-w-0 flex-1 rounded border border-gray-700 bg-gray-800 px-2 py-1 font-mono text-[11.5px] text-gray-200 focus:border-blue-500 focus:outline-none'
@@ -80,7 +87,7 @@ function KeyRow({
           <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-emerald-300">
             {maskKey(key)}{' '}
             <span className="font-sans text-[10px] text-gray-500">
-              {isRemembered(provider.id) ? 'remembered' : 'this tab'}
+              {isRemembered(provider.id) ? 'in this browser' : 'this tab only'}
             </span>
           </span>
           <button
@@ -141,7 +148,15 @@ export default function ModelPicker({
   openOnMount?: boolean
 }) {
   const [open, setOpen] = useState(!!openOnMount)
-  const [remember, setRemember] = useState(false)
+  // one switch for every key: ticked when a key is already remembered in this browser
+  const [remember, setRemember] = useState(() => meta.providers.some((p) => isRemembered(p.id)))
+  const rememberKeys = (on: boolean) => {
+    setRemember(on)
+    for (const p of meta.providers) {
+      const key = getKey(p.id)
+      if (key) setKey(p.id, key, on) // moves it between this tab and this browser
+    }
+  }
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -221,12 +236,16 @@ export default function ModelPicker({
                 <input
                   type="checkbox"
                   checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
+                  onChange={(e) => rememberKeys(e.target.checked)}
                   className="h-3 w-3 accent-blue-500"
                 />
-                Remember new keys on this device
+                Remember keys in this browser
               </label>
-              <div className="px-3 pb-1 text-[11px] leading-snug text-gray-500">{KEY_NOTE}</div>
+              <div className="space-y-1 px-3 pb-1 text-[11px] leading-snug text-gray-500">
+                {KEY_NOTES.map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+              </div>
             </Section>
           )}
 
