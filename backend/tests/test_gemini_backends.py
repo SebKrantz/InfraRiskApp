@@ -29,6 +29,7 @@ from app.assistant.providers import gemini as adapter  # noqa: E402
 FLEX_HEADER = "X-Vertex-AI-LLM-Shared-Request-Type"
 MODEL = "gemini-3.8-flash"       # a model with Flex PayGo, which the flex tests need
 HYDROGEN = "gemini-4-hydrogen"   # none: Vertex refused flex for it (400, 2026-11-17)
+NEON = "gemini-4-neon"           # none either (400, 2026-11-27)
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 VERTEX_URL = "https://aiplatform.googleapis.com/v1beta1/"
 STREAM = f"{MODEL}:streamGenerateContent?alt=sse"
@@ -310,6 +311,7 @@ class Flex(unittest.TestCase):
         for model, given in [
             ("gemini-2.5-flash", {}),                                   # not on the Flex PayGo list
             (HYDROGEN, {}),                                             # refused by Vertex (400)
+            (NEON, {}),                                                 # likewise
             (MODEL, {"VERTEX_LOCATION": "europe-west4"}),               # Flex PayGo is global only
             (MODEL, {"VERTEX_LOCATION": "europe-west4",                 # a key with a project goes
                      "VERTEX_API_KEY": "k"}),                           # to that location too
@@ -324,9 +326,9 @@ class Flex(unittest.TestCase):
                 self.assertEqual(request.headers["X-Server-Timeout"], "300")
                 self.assertIn("standard tier", logged.output[0])
 
-    def test_every_gemini_model_of_the_table_has_flex_paygo_except_hydrogen(self):
+    def test_every_gemini_model_of_the_table_has_flex_paygo_except_hydrogen_and_neon(self):
         self.assertEqual(set(models.PROVIDERS["gemini"]["models"]) - adapter.VERTEX_FLEX_MODELS,
-                         {HYDROGEN})
+                         {HYDROGEN, NEON})
 
     def test_a_standard_request_after_a_flex_one_carries_nothing_of_it(self):
         for backend, given in [("developer", {"GEMINI_API_KEY": "k"}),

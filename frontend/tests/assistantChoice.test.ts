@@ -7,8 +7,8 @@ import { test } from 'node:test'
 const calls: string[] = []
 const storage = new Map<string, string>()
 const location = {
-  href: 'http://localhost:9360/?assistant=1&ai_provider=gemini&ai_model=gemini-3.1-pro-preview&ai_effort=high&ai_tier=flex&x=2#map',
-  search: '?assistant=1&ai_provider=gemini&ai_model=gemini-3.1-pro-preview&ai_effort=high&ai_tier=flex&x=2',
+  href: 'http://localhost:9360/?assistant=1&ai_provider=gemini&ai_model=gemini-4-neon&ai_effort=high&ai_tier=flex&x=2#map',
+  search: '?assistant=1&ai_provider=gemini&ai_model=gemini-4-neon&ai_effort=high&ai_tier=flex&x=2',
 }
 Object.assign(globalThis, {
   window: {
@@ -26,7 +26,7 @@ const {
 } = await import('../src/lib/assistantChoice.ts')
 
 const five = ['low', 'medium', 'high', 'xhigh', 'max']
-// Hydrogen, 3.8 Flash and 3.1 Pro answer `minimal` with a 400; only Flash-Lite takes it
+// Hydrogen, Neon and 3.8 Flash answer `minimal` with a 400; only Flash-Lite takes it
 const three = ['low', 'medium', 'high']
 const provider = (id: string, label: string, available: boolean, models: string[], def: string,
   efforts: Record<string, string[]>, tiers: string[]) => ({
@@ -39,26 +39,26 @@ const meta = (keyed: string[] = ['anthropic', 'gemini', 'openai']) => ({
   default_provider: keyed[0] ?? null,
   providers: [
     provider('anthropic', 'Claude', keyed.includes('anthropic'),
-      ['claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-4-5'], 'claude-sonnet-5-5',
-      { 'claude-opus-5-5': five, 'claude-fable-5-1': five, 'claude-sonnet-5-5': five, 'claude-haiku-4-5': [] },
+      ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], 'claude-sonnet-5-5',
+      { 'claude-opus-5-5': five, 'claude-sonnet-5-5': five, 'claude-haiku-5-5': five },
       ['standard']),
     provider('gemini', 'Gemini', keyed.includes('gemini'),
-      ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-3.5-flash-lite'],
+      ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
       'gemini-4-hydrogen',
-      { 'gemini-4-hydrogen': three, 'gemini-3.8-flash': three, 'gemini-3.1-pro-preview': three,
+      { 'gemini-4-hydrogen': three, 'gemini-4-neon': three, 'gemini-3.8-flash': three,
         'gemini-3.5-flash-lite': ['minimal', ...three] },
       ['standard', 'flex']),
     provider('openai', 'OpenAI', keyed.includes('openai'),
-      ['gpt-6-luna', 'gpt-6.1-sol', 'gpt-6-astra'], 'gpt-6-luna',
-      { 'gpt-6-luna': five, 'gpt-6.1-sol': five, 'gpt-6-astra': five }, ['standard', 'flex']),
+      ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.2-astra'], 'gpt-6-luna',
+      { 'gpt-6-luna': five, 'gpt-6.2-sol': five, 'gpt-6.2-astra': five }, ['standard', 'flex']),
   ],
 })
 const none = { provider: null, model: null, effort: null, tier: null }
-const saved = { provider: 'openai', model: 'gpt-6.1-sol', effort: 'max', tier: 'flex' } as const
+const saved = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'max', tier: 'flex' } as const
 
 test('the ai_* parameters are taken off the address bar, the rest kept', () => {
   assert.deepEqual(HANDOFF, {
-    provider: 'gemini', model: 'gemini-3.1-pro-preview', effort: 'high', tier: 'flex',
+    provider: 'gemini', model: 'gemini-4-neon', effort: 'high', tier: 'flex',
   })
   assert.deepEqual(calls, ['http://localhost:9360/?assistant=1&x=2#map'])
 })
@@ -73,17 +73,22 @@ test('resolveChoice: default, saved, and anything no longer on offer', () => {
   assert.deepEqual(resolveChoice(m, null),
     { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: null, tier: 'standard' })
   assert.deepEqual(resolveChoice(m, saved),
-    { provider: 'openai', model: 'gpt-6.1-sol', effort: 'max', tier: 'flex' })
+    { provider: 'openai', model: 'gpt-6.2-sol', effort: 'max', tier: 'flex' })
   // an old model ID, an effort the model does not take, flex on Claude
   assert.deepEqual(resolveChoice(m, { provider: 'anthropic', model: 'claude-sonnet-5', effort: 'max', tier: 'flex' }),
     { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: null, tier: 'standard' })
+  // a model no longer offered (2026-11-27): the provider's default model
   assert.deepEqual(resolveChoice(m, { provider: 'anthropic', model: 'claude-haiku-4-5', effort: 'high', tier: 'standard' }),
-    { provider: 'anthropic', model: 'claude-haiku-4-5', effort: null, tier: 'standard' })
+    { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: null, tier: 'standard' })
+  assert.deepEqual(resolveChoice(m, { provider: 'openai', model: 'gpt-6.1-sol', effort: 'max', tier: 'flex' }),
+    { provider: 'openai', model: 'gpt-6-luna', effort: null, tier: 'flex' })
+  assert.deepEqual(resolveChoice(m, { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'high', tier: 'standard' }),
+    { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'high', tier: 'standard' })
   // an unkeyed provider falls back to the default provider
   assert.deepEqual(resolveChoice(meta(['gemini']), saved),
     { provider: 'gemini', model: 'gemini-4-hydrogen', effort: null, tier: 'standard' })
   // a missing provider likewise: nothing carried over
-  assert.deepEqual(resolveChoice(m, { model: 'gpt-6.1-sol', effort: 'max', tier: 'flex' }),
+  assert.deepEqual(resolveChoice(m, { model: 'gpt-6.2-sol', effort: 'max', tier: 'flex' }),
     { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: null, tier: 'standard' })
   // flex where the provider has none drops to Standard, the valid effort stays
   assert.deepEqual(resolveChoice(m, { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high', tier: 'flex' }),
@@ -91,11 +96,11 @@ test('resolveChoice: default, saved, and anything no longer on offer', () => {
   // an unlisted saved model: the provider's default model and Default effort (flex is the provider's, kept)
   assert.deepEqual(resolveChoice(m, { provider: 'gemini', model: 'gemini-3-flash-preview', effort: 'low', tier: 'flex' }),
     { provider: 'gemini', model: 'gemini-4-hydrogen', effort: null, tier: 'flex' })
-  // `minimal` saved under the old table is not a 3.8 Flash level; 3.1 Pro's medium now is
+  // `minimal` saved under the old table is not a 3.8 Flash level; Neon's medium is
   assert.equal(resolveChoice(m, { provider: 'gemini', model: 'gemini-3.8-flash', effort: 'minimal', tier: 'standard' }).effort, null)
   assert.equal(resolveChoice(m, { provider: 'gemini', model: 'gemini-4-hydrogen', effort: 'minimal', tier: 'standard' }).effort, null)
   assert.equal(resolveChoice(m, { provider: 'gemini', model: 'gemini-4-hydrogen', effort: 'low', tier: 'standard' }).effort, 'low')
-  assert.equal(resolveChoice(m, { provider: 'gemini', model: 'gemini-3.1-pro-preview', effort: 'medium', tier: 'standard' }).effort, 'medium')
+  assert.equal(resolveChoice(m, { provider: 'gemini', model: 'gemini-4-neon', effort: 'medium', tier: 'standard' }).effort, 'medium')
 })
 
 test('saved choice round-trips through localStorage', () => {
@@ -106,18 +111,18 @@ test('saved choice round-trips through localStorage', () => {
 
 test('changing provider and model', () => {
   const m = meta()
-  const cur = { provider: 'openai', model: 'gpt-6.1-sol', effort: 'max', tier: 'flex' } as const
+  const cur = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'max', tier: 'flex' } as const
   assert.deepEqual(withProvider(m, cur, 'gemini'),
     { provider: 'gemini', model: 'gemini-4-hydrogen', effort: null, tier: 'flex' })
   assert.deepEqual(withProvider(m, cur, 'anthropic'),
     { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: null, tier: 'standard' })
-  assert.deepEqual(withModel(m, cur, 'gpt-6-astra'), { ...cur, model: 'gpt-6-astra' })
+  assert.deepEqual(withModel(m, cur, 'gpt-6.2-astra'), { ...cur, model: 'gpt-6.2-astra' })
   const gem = { provider: 'gemini', model: 'gemini-3.8-flash', effort: 'medium', tier: 'standard' } as const
-  assert.equal(withModel(m, gem, 'gemini-3.1-pro-preview').effort, 'medium') // 3.1 Pro takes medium
+  assert.equal(withModel(m, gem, 'gemini-4-neon').effort, 'medium') // Neon takes medium
   assert.equal(withModel(m, gem, 'gemini-3.5-flash-lite').effort, 'medium')
   const lite = { ...gem, model: 'gemini-3.5-flash-lite', effort: 'minimal' } as const
   assert.equal(withModel(m, lite, 'gemini-3.8-flash').effort, null) // only Flash-Lite takes minimal
-  assert.equal(withModel(m, lite, 'gemini-3.1-pro-preview').effort, null)
+  assert.equal(withModel(m, lite, 'gemini-4-neon').effort, null)
   assert.equal(withModel(m, lite, 'gemini-4-hydrogen').effort, null)
 })
 
@@ -136,17 +141,17 @@ test('handoff is a complete setting: saved effort and tier never survive', () =>
     { provider: 'gemini', model: 'gemini-3.5-flash-lite', effort: 'minimal', tier: 'flex' })
   // an effort the model does not take and flex the provider lacks are dropped
   assert.deepEqual(
-    applyHandoff(m, { provider: 'gemini', model: 'gemini-3.1-pro-preview', effort: 'minimal', tier: 'standard' }, current),
-    { provider: 'gemini', model: 'gemini-3.1-pro-preview', effort: null, tier: 'standard' })
+    applyHandoff(m, { provider: 'gemini', model: 'gemini-4-neon', effort: 'minimal', tier: 'standard' }, current),
+    { provider: 'gemini', model: 'gemini-4-neon', effort: null, tier: 'standard' })
   assert.deepEqual(
-    applyHandoff(m, { provider: 'anthropic', model: 'claude-haiku-4-5', effort: 'high', tier: 'flex' }, current),
-    { provider: 'anthropic', model: 'claude-haiku-4-5', effort: null, tier: 'standard' })
+    applyHandoff(m, { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'minimal', tier: 'flex' }, current),
+    { provider: 'anthropic', model: 'claude-haiku-5-5', effort: null, tier: 'standard' })
   // a provider alone: its default model
   assert.deepEqual(applyHandoff(m, { ...none, provider: 'gemini' }, current),
     { provider: 'gemini', model: 'gemini-4-hydrogen', effort: null, tier: 'standard' })
   // a model alone names its provider
-  assert.deepEqual(applyHandoff(m, { ...none, model: 'gpt-6-astra' }, current),
-    { provider: 'openai', model: 'gpt-6-astra', effort: null, tier: 'standard' })
+  assert.deepEqual(applyHandoff(m, { ...none, model: 'gpt-6.2-astra' }, current),
+    { provider: 'openai', model: 'gpt-6.2-astra', effort: null, tier: 'standard' })
   // a model of another provider than the one named: the model is dropped for that provider's default
   assert.deepEqual(applyHandoff(m, { ...none, provider: 'gemini', model: 'gpt-6-luna' }, current),
     { provider: 'gemini', model: 'gemini-4-hydrogen', effort: null, tier: 'standard' })
@@ -195,14 +200,14 @@ async function boot(url: string, savedChoice: Record<string, string | null> | nu
 const at = 'http://127.0.0.1:8001/'
 
 test('H1: provider, model, effort and flex; the bar keeps ?assistant=1', async () => {
-  const r = await boot(`${at}?assistant=1&ai_provider=openai&ai_model=gpt-6.1-sol&ai_effort=xhigh&ai_tier=flex`)
-  assert.deepEqual(r.choice, { provider: 'openai', model: 'gpt-6.1-sol', effort: 'xhigh', tier: 'flex' })
+  const r = await boot(`${at}?assistant=1&ai_provider=openai&ai_model=gpt-6.2-sol&ai_effort=xhigh&ai_tier=flex`)
+  assert.deepEqual(r.choice, { provider: 'openai', model: 'gpt-6.2-sol', effort: 'xhigh', tier: 'flex' })
   assert.equal(r.bar, `${at}?assistant=1`)
 })
 
 test('H2: a handoff is a complete setting; what was saved does not survive', async () => {
   const r = await boot(`${at}?assistant=1&ai_provider=anthropic&ai_model=claude-sonnet-5-5`,
-    { provider: 'gemini', model: 'gemini-3.1-pro-preview', effort: 'low', tier: 'flex' })
+    { provider: 'gemini', model: 'gemini-4-neon', effort: 'low', tier: 'flex' })
   assert.deepEqual(r.choice, { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: null, tier: 'standard' })
   assert.equal(r.bar, `${at}?assistant=1`)
 })
@@ -218,9 +223,9 @@ test('H4: minimal is not a 3.8 Flash level', async () => {
   assert.deepEqual(r.choice, { provider: 'gemini', model: 'gemini-3.8-flash', effort: null, tier: 'standard' })
 })
 
-test('H5: other parameters and the hash stay in the bar; 3.1 Pro takes medium', async () => {
-  const r = await boot(`${at}?x=1&ai_provider=gemini&ai_model=gemini-3.1-pro-preview&ai_effort=medium#h`)
-  assert.deepEqual(r.choice, { provider: 'gemini', model: 'gemini-3.1-pro-preview', effort: 'medium', tier: 'standard' })
+test('H5: other parameters and the hash stay in the bar; Neon takes medium', async () => {
+  const r = await boot(`${at}?x=1&ai_provider=gemini&ai_model=gemini-4-neon&ai_effort=medium#h`)
+  assert.deepEqual(r.choice, { provider: 'gemini', model: 'gemini-4-neon', effort: 'medium', tier: 'standard' })
   assert.equal(r.bar, `${at}?x=1#h`)
 })
 
