@@ -19,6 +19,7 @@ import logging
 import time
 from typing import Any, Iterator
 
+import aei_models
 from openai import OpenAI, RateLimitError
 
 from ... import config
@@ -36,10 +37,9 @@ MAX_TOKENS_FOR = {"xhigh": 64_000, "max": 64_000}
 # the client waits FLEX_TIMEOUT seconds (OpenAI's advice: 15 min).
 FLEX_RETRIES = 4
 FLEX_TIMEOUT = 900.0
-# Models without flex: GPT-6.2 Sol and Astra answer service_tier=flex with a 400 and point to
-# background mode instead (checked 2026-11-27), which this assistant does not use. A flex
-# chat sends them at the standard tier.
-NO_FLEX = frozenset({"gpt-6.2-sol", "gpt-6.2-astra"})
+# Models without flex (aei-models' `no_flex`: GPT-6.2 Sol and Astra answer service_tier=flex
+# with a 400): a flex chat sends them at the standard tier.
+NO_FLEX = aei_models.openai_no_flex()
 _sleep = time.sleep  # a seam for the tests
 
 

@@ -1,10 +1,10 @@
 """The assistant's model table: providers, models, reasoning effort, processing tiers.
 
-The ONE place they are written down; /api/assistant/meta serves it to the panel and the
-chat endpoint validates a request against it. Keep in step with AGUI
-backend/agui/config.py (PROVIDERS, EFFORT_LEVELS, EFFORT_API_DEFAULT, SERVICE_TIERS,
-effort_default), so this assistant offers what AGUI's "Models & execution" popover does.
-Checked against each vendor's model list on 2026-10-04 and 2026-11-27.
+The table itself is aei-models' models.toml (AEILabs/aei-models, pinned in
+backend/requirements.txt), the one file AGUI and the seven platforms read, with the reasons
+for each entry beside it: change a model there, not here. This module adds the env
+overrides and the validation; /api/assistant/meta serves it to the panel and the chat
+endpoint validates a request against it.
 """
 
 from __future__ import annotations
@@ -12,67 +12,31 @@ from __future__ import annotations
 import logging
 from typing import Any, NamedTuple
 
+import aei_models
+
 from .. import config
 
 log = logging.getLogger("infrarisk.assistant")
 
-# In display order; the first model is the provider's default unless an env override
+# In display order. The default is aei-models' `platform` role unless an env override
 # (config.ASSISTANT_MODEL_ENV) names another model of the same list. A model that is not
 # in the list (an old ID in an env file or a saved choice) is never used.
 PROVIDERS: dict[str, dict[str, Any]] = {
-    "anthropic": {
-        "label": "Claude",
-        # no Fable: at $8 / $40 per M tokens it costs twice Opus 5.5 (the owner, 2026-11-27)
-        "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
-        "default": "claude-sonnet-5-5",
-    },
-    "gemini": {
-        "label": "Gemini",
-        # 4 Neon in place of 3.1 Pro since 2026-11-27
-        "models": ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash",
-                   "gemini-3.5-flash-lite"],
-        "default": "gemini-4-hydrogen",
-    },
-    "openai": {
-        "label": "OpenAI",
-        # Sol and Astra at 6.2 since 2026-11-27 (standard tier only: their flex answers 400,
-        # providers/openai.NO_FLEX)
-        "models": ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"],
-        "default": "gpt-6-luna",
-    },
+    pid: {"label": p["label"], "models": p["models"], "default": p["roles"]["platform"]}
+    for pid, p in aei_models.providers().items()
 }
 
-# The reasoning levels a request may pick, by provider ("*") with per-model exceptions; an
-# empty list means the model has no effort control. Claude takes `output_config.effort`,
-# GPT-6 `reasoning.effort`, Gemini 3 and 4 `thinking_level`. Every current Claude takes all
-# five (Haiku 5.5 too; 4.5 took none); Gemini 4 Hydrogen and Neon (checked live 2026-11-17
-# and 2026-11-27), 3.8 Flash and 3.1 Pro answer `minimal` with a 400, only Flash-Lite takes it.
-EFFORT_LEVELS: dict[str, dict[str, list[str]]] = {
-    "anthropic": {"*": ["low", "medium", "high", "xhigh", "max"]},
-    "gemini": {
-        "*": ["low", "medium", "high"],
-        "gemini-3.5-flash-lite": ["minimal", "low", "medium", "high"],
-    },
-    "openai": {"*": ["low", "medium", "high", "xhigh", "max"]},
-}
-# What a model runs at when no level is sent (the vendor's API default; Opus 5.5 and Haiku 5.5
-# run at medium).
-EFFORT_API_DEFAULT = {
-    "anthropic": "high",
-    "gemini": "high",
-    "openai": "medium",
-    "claude-opus-5-5": "medium",
-    "claude-haiku-5-5": "medium",
-}
-# Models whose default level is SENT when the request picks none (AGUI's platform default
-# for GPT-6 Luna, its smallest tier). For every other model "Default" sends nothing.
-EFFORT_SENT = {"gpt-6-luna": "high"}
-# Processing tiers by provider. Flex (OpenAI, Gemini) is half price, best-effort and
-# slower; Claude has no flex tier.
-SERVICE_TIERS: dict[str, list[str]] = {
-    "anthropic": ["standard"],
-    "gemini": ["standard", "flex"],
-    "openai": ["standard", "flex"],
+# The reasoning levels a request may pick, by provider ("*") with per-model exceptions ([]
+# means no effort control); what a model runs at when no level is sent (the vendor's API
+# default); the processing tiers (flex is half price, best-effort and slower). All from
+# aei-models.
+EFFORT_LEVELS: dict[str, dict[str, list[str]]] = aei_models.effort_levels()
+EFFORT_API_DEFAULT: dict[str, str] = aei_models.effort_api_default()
+SERVICE_TIERS: dict[str, list[str]] = aei_models.service_tiers()
+# Models whose default level is SENT when the request picks none: aei-models' `platform`
+# effort (GPT-6 Luna at high). For every other model "Default" sends nothing.
+EFFORT_SENT: dict[str, str] = {
+    m: roles["platform"] for m, roles in aei_models.effort().items() if "platform" in roles
 }
 
 
