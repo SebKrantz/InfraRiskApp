@@ -39,13 +39,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgeos-dev \
         libproj-dev \
         curl \
+        git \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
 # Install Python deps first (better layer caching)
 COPY backend/requirements.txt backend/requirements-lock.txt /app/backend/
-RUN pip install --no-cache-dir -r /app/backend/requirements.txt -c /app/backend/requirements-lock.txt
+# aei-models (the model table, shared with AGUI and the platforms) is a private GitHub repo:
+# pip fetches it with git, using the `github_token` build secret (never a build argument,
+# which would stay in the image's history). Build with GITHUB_TOKEN=$(gh auth token).
+RUN --mount=type=secret,id=github_token,required=true \
+    GIT_CONFIG_COUNT=1 \
+    GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/github_token)@github.com/.insteadOf" \
+    GIT_CONFIG_VALUE_0="https://github.com/" \
+    pip install --no-cache-dir -r /app/backend/requirements.txt -c /app/backend/requirements-lock.txt
 
 # Application code
 COPY backend/ /app/backend/

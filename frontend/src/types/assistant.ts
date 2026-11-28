@@ -1,7 +1,7 @@
 // Types for the AI assistant: availability, SSE events, transcript, client tools.
 
-// Served by GET /api/assistant/meta from backend/app/assistant/models.py (the one table;
-// keep it in step with AGUI backend/agui/config.py).
+// Served by GET /api/assistant/meta from backend/app/assistant/models.py (its table comes
+// from aei-models, the one file AGUI and the platforms read).
 export interface AssistantProvider {
   id: string
   label: string

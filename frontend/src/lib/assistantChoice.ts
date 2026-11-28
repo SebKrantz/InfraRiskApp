@@ -1,6 +1,6 @@
 // The assistant's model / effort / execution setting: validation against the table that
-// GET /api/assistant/meta serves (backend/app/assistant/models.py, in step with AGUI
-// backend/agui/config.py), persistence in localStorage, and the handoff from AGUI.
+// GET /api/assistant/meta serves (backend/app/assistant/models.py, from aei-models like
+// AGUI's), persistence in localStorage, and the handoff from AGUI.
 //
 // AGUI opens this app with `?assistant=1&ai_provider=..&ai_model=..` and, only when chosen,
 // `&ai_effort=..` and `&ai_tier=flex`. They are read once at module load and taken off the
