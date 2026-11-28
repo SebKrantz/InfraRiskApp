@@ -36,6 +36,10 @@ MAX_TOKENS_FOR = {"xhigh": 64_000, "max": 64_000}
 # the client waits FLEX_TIMEOUT seconds (OpenAI's advice: 15 min).
 FLEX_RETRIES = 4
 FLEX_TIMEOUT = 900.0
+# Models without flex: GPT-6.2 Sol and Astra answer service_tier=flex with a 400 and point to
+# background mode instead (checked 2026-11-27), which this assistant does not use. A flex
+# chat sends them at the standard tier.
+NO_FLEX = frozenset({"gpt-6.2-sol", "gpt-6.2-astra"})
 _sleep = time.sleep  # a seam for the tests
 
 
@@ -179,7 +183,8 @@ class OpenAIProvider:
         service_tier: str | None = None,
     ) -> Iterator[schema.ProviderEvent]:
         """`effort` is the reasoning level (models.EFFORT_LEVELS); none leaves the model's
-        default. `service_tier="flex"` asks for flex processing (FLEX_RETRIES)."""
+        default. `service_tier="flex"` asks for flex processing (FLEX_RETRIES), except for
+        a model in NO_FLEX, which runs at the standard tier."""
         kwargs: dict[str, Any] = dict(
             model=model,
             instructions=system,
@@ -193,7 +198,10 @@ class OpenAIProvider:
         )
         if tools:
             kwargs["tools"] = _tool_defs(tools)
-        if service_tier == "flex":  # `timeout`: this request's client timeout, not the body's
+        if service_tier == "flex" and model in NO_FLEX:
+            log.warning("openai flex: %s has no flex tier; sending the request at the "
+                        "standard tier", model)
+        elif service_tier == "flex":  # `timeout`: this request's client timeout, not the body's
             kwargs.update(service_tier="flex", timeout=FLEX_TIMEOUT)
 
         final = None

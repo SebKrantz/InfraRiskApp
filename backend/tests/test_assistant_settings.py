@@ -48,37 +48,36 @@ class ModelTable(unittest.TestCase):
         self.assertEqual(list(table), ["anthropic", "gemini", "openai"])
         self.assertEqual(
             table["anthropic"],
-            (["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-4-5"],
-             "claude-sonnet-5-5"),
+            (["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], "claude-sonnet-5-5"),
         )
         self.assertEqual(
             table["gemini"],
-            (["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.1-pro-preview",
+            (["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash",
               "gemini-3.5-flash-lite"],
              "gemini-4-hydrogen"),
         )
         self.assertEqual(
-            table["openai"], (["gpt-6-luna", "gpt-6.1-sol", "gpt-6-astra"], "gpt-6-luna")
+            table["openai"], (["gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"], "gpt-6-luna")
         )
         self.assertEqual([s["label"] for s in models.PROVIDERS.values()],
                          ["Claude", "Gemini", "OpenAI"])
 
     def test_effort_levels_and_defaults(self):
         five = ["low", "medium", "high", "xhigh", "max"]
-        # Hydrogen (checked live 2026-11-17), 3.8 Flash and 3.1 Pro answer `minimal` with a 400
+        # Hydrogen and Neon (checked live 2026-11-17 and 2026-11-27) and 3.8 Flash answer
+        # `minimal` with a 400
         three = ["low", "medium", "high"]
         cases = {
             ("anthropic", "claude-opus-5-5"): (five, "medium"),
-            ("anthropic", "claude-fable-5-1"): (five, "high"),
             ("anthropic", "claude-sonnet-5-5"): (five, "high"),
-            ("anthropic", "claude-haiku-4-5"): ([], None),
+            ("anthropic", "claude-haiku-5-5"): (five, "medium"),
             ("gemini", "gemini-4-hydrogen"): (three, "high"),
+            ("gemini", "gemini-4-neon"): (three, "high"),
             ("gemini", "gemini-3.8-flash"): (three, "high"),
             ("gemini", "gemini-3.5-flash-lite"): (["minimal", *three], "high"),
-            ("gemini", "gemini-3.1-pro-preview"): (three, "high"),
             ("openai", "gpt-6-luna"): (five, "high"),
-            ("openai", "gpt-6.1-sol"): (five, "medium"),
-            ("openai", "gpt-6-astra"): (five, "medium"),
+            ("openai", "gpt-6.2-sol"): (five, "medium"),
+            ("openai", "gpt-6.2-astra"): (five, "medium"),
         }
         for (provider, model), (levels, default) in cases.items():
             with self.subTest(model=model):
@@ -110,11 +109,11 @@ class ModelTable(unittest.TestCase):
     def test_model_env_override_counts_only_inside_the_table(self):
         with mock.patch.object(
             config, "ASSISTANT_MODEL_ENV",
-            {"anthropic": "claude-sonnet-5", "gemini": "gemini-3.1-pro-preview", "openai": ""},
+            {"anthropic": "claude-sonnet-5", "gemini": "gemini-4-neon", "openai": "gpt-6.1-sol"},
         ):
             self.assertEqual(models.default_model("anthropic"), "claude-sonnet-5-5")  # stale ID
-            self.assertEqual(models.default_model("gemini"), "gemini-3.1-pro-preview")
-            self.assertEqual(models.default_model("openai"), "gpt-6-luna")
+            self.assertEqual(models.default_model("gemini"), "gemini-4-neon")
+            self.assertEqual(models.default_model("openai"), "gpt-6-luna")  # no longer offered
 
     def test_ignored_model_override_warns_once_per_variable_and_value(self):
         env = {"anthropic": "", "gemini": "gemini-3-flash-preview", "openai": ""}
@@ -126,7 +125,7 @@ class ModelTable(unittest.TestCase):
             self.assertEqual(len(cm.records), 1)
             msg = cm.records[0].getMessage()
             self.assertIn("GEMINI_MODEL='gemini-3-flash-preview' is not one of Gemini's models", msg)
-            self.assertIn("gemini-4-hydrogen, gemini-3.8-flash, gemini-3.1-pro-preview", msg)
+            self.assertIn("gemini-4-hydrogen, gemini-4-neon, gemini-3.8-flash", msg)
             self.assertTrue(msg.endswith("using gemini-4-hydrogen"))
             # another value is another line; a valid or empty override is silent
             env["gemini"] = "gemini-2.5-pro"
@@ -149,10 +148,10 @@ class ModelTable(unittest.TestCase):
                 ("anthropic", "claude-opus-5-5", "xhigh", "standard"),  # no flex for Claude
             )
             self.assertEqual(
-                models.choose("gemini", "gemini-3.1-pro-preview", "medium", "flex"),
-                ("gemini", "gemini-3.1-pro-preview", "medium", "flex"),  # 3.1 Pro takes medium
+                models.choose("gemini", "gemini-4-neon", "medium", "flex"),
+                ("gemini", "gemini-4-neon", "medium", "flex"),  # Neon takes medium
             )
-            self.assertEqual(  # `minimal` is a 400 on Hydrogen, 3.8 Flash and 3.1 Pro: dropped
+            self.assertEqual(  # `minimal` is a 400 on Hydrogen, Neon and 3.8 Flash: dropped
                 models.choose("gemini", "gemini-3.8-flash", "minimal", "flex"),
                 ("gemini", "gemini-3.8-flash", None, "flex"),
             )
@@ -166,17 +165,26 @@ class ModelTable(unittest.TestCase):
                 ["low", "medium", "high", None],
             )
             self.assertEqual(
-                models.choose("gemini", "gemini-3.1-pro-preview", "minimal"),
-                ("gemini", "gemini-3.1-pro-preview", None, "standard"),
+                models.choose("gemini", "gemini-4-neon", "minimal"),
+                ("gemini", "gemini-4-neon", None, "standard"),
             )
             self.assertEqual(  # only Flash-Lite takes it
                 models.choose("gemini", "gemini-3.5-flash-lite", "minimal"),
                 ("gemini", "gemini-3.5-flash-lite", "minimal", "standard"),
             )
             self.assertEqual(
-                models.choose("anthropic", "claude-haiku-4-5", "high"),
-                ("anthropic", "claude-haiku-4-5", None, "standard"),  # Haiku takes no effort
+                models.choose("anthropic", "claude-haiku-5-5", "high"),
+                ("anthropic", "claude-haiku-5-5", "high", "standard"),  # Haiku 5.5 takes all five
             )
+            # a model no longer offered (2026-11-27) runs at the provider's default (which
+            # takes the level asked for)
+            for provider, gone, default in [("anthropic", "claude-fable-5-1", "claude-sonnet-5-5"),
+                                            ("anthropic", "claude-haiku-4-5", "claude-sonnet-5-5"),
+                                            ("gemini", "gemini-3.1-pro-preview", "gemini-4-hydrogen"),
+                                            ("openai", "gpt-6.1-sol", "gpt-6-luna"),
+                                            ("openai", "gpt-6-astra", "gpt-6-luna")]:
+                self.assertEqual(models.choose(provider, gone, "high"),
+                                 (provider, default, "high", "standard"))
             # a model the provider does not offer runs at the provider's default
             self.assertEqual(
                 models.choose("gemini", "claude-opus-5-5"),
@@ -192,7 +200,7 @@ class ModelTable(unittest.TestCase):
                 ("openai", "gpt-6-luna", "high", "standard"),
             )
             self.assertEqual(
-                models.choose("openai", "gpt-6.1-sol"), ("openai", "gpt-6.1-sol", None, "standard")
+                models.choose("openai", "gpt-6.2-sol"), ("openai", "gpt-6.2-sol", None, "standard")
             )
             self.assertEqual(
                 models.choose("openai", "gpt-6-luna", "max", "flex"),
@@ -211,7 +219,7 @@ class ModelTable(unittest.TestCase):
             with self.assertNoLogs("infrarisk.assistant", level="WARNING"):
                 models.choose("gemini", None)
                 models.choose("gemini", "")
-                models.choose("gemini", "gemini-3.1-pro-preview")
+                models.choose("gemini", "gemini-4-neon")
         with with_keys(GEMINI_API_KEY="g"):
             with self.assertRaises(ValueError):
                 models.choose("anthropic", None)
@@ -246,10 +254,11 @@ class MetaEndpoint(unittest.TestCase):
             self.assertEqual(set(p["efforts"]), set(p["models"]))
             self.assertEqual(set(p["effort_default"]), set(p["models"]))
         self.assertEqual(by_id["anthropic"]["label"], "Claude")
-        self.assertEqual(by_id["anthropic"]["efforts"]["claude-haiku-4-5"], [])
-        self.assertIsNone(by_id["anthropic"]["effort_default"]["claude-haiku-4-5"])
+        self.assertEqual(by_id["anthropic"]["efforts"]["claude-haiku-5-5"],
+                         ["low", "medium", "high", "xhigh", "max"])
+        self.assertEqual(by_id["anthropic"]["effort_default"]["claude-haiku-5-5"], "medium")
         self.assertEqual(by_id["anthropic"]["effort_default"]["claude-opus-5-5"], "medium")
-        self.assertEqual(by_id["gemini"]["efforts"]["gemini-3.1-pro-preview"], ["low", "medium", "high"])
+        self.assertEqual(by_id["gemini"]["efforts"]["gemini-4-neon"], ["low", "medium", "high"])
         self.assertEqual(by_id["gemini"]["efforts"]["gemini-3.8-flash"], ["low", "medium", "high"])
         self.assertEqual(by_id["gemini"]["efforts"]["gemini-4-hydrogen"], ["low", "medium", "high"])
         self.assertEqual(by_id["gemini"]["default_model"], "gemini-4-hydrogen")
@@ -277,13 +286,13 @@ class MetaEndpoint(unittest.TestCase):
         with with_keys(**ALL_KEYS), mock.patch.object(loop, "run", fake_run):
             res = self.client.post(
                 "/api/assistant/chat",
-                json={"message": "hi", "provider": "openai", "model": "gpt-6.1-sol",
+                json={"message": "hi", "provider": "openai", "model": "gpt-6.2-sol",
                       "effort": "xhigh", "service_tier": "flex"},
             )
             self.assertEqual(res.status_code, 200)
             self.assertEqual(
                 (seen["provider"], seen["model"], seen["effort"], seen["service_tier"]),
-                ("openai", "gpt-6.1-sol", "xhigh", "flex"),
+                ("openai", "gpt-6.2-sol", "xhigh", "flex"),
             )
             self.client.post("/api/assistant/chat", json={"message": "hi"})
             self.assertEqual(
@@ -428,6 +437,20 @@ class OpenAIAdapter(unittest.TestCase):
         self._run(lambda **kw: calls.append(kw) or self._ok_stream(), service_tier="flex")
         self.assertEqual(calls[0]["service_tier"], "flex")
         self.assertEqual(calls[0]["timeout"], 900.0)
+
+    def test_a_model_without_flex_is_sent_at_standard(self):
+        """GPT-6.2 Sol and Astra answer service_tier=flex with a 400 (2026-11-27): a flex
+        chat sends them at the standard tier."""
+        for model in ("gpt-6.2-sol", "gpt-6.2-astra"):
+            calls = []
+            prov = self._provider(lambda **kw: calls.append(kw) or self._ok_stream())
+            with self.subTest(model=model), \
+                    self.assertLogs("infrarisk.assistant", level="WARNING") as cm:
+                list(prov.stream_turn(model, "sys", [], [], service_tier="flex"))
+            self.assertEqual(calls[0]["model"], model)
+            self.assertNotIn("service_tier", calls[0])
+            self.assertNotIn("timeout", calls[0])
+            self.assertIn("standard tier", cm.output[0])
 
     def test_flex_capacity_backs_off_then_succeeds_at_flex(self):
         calls = []

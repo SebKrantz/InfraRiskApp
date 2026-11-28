@@ -4,7 +4,7 @@ The ONE place they are written down; /api/assistant/meta serves it to the panel 
 chat endpoint validates a request against it. Keep in step with AGUI
 backend/agui/config.py (PROVIDERS, EFFORT_LEVELS, EFFORT_API_DEFAULT, SERVICE_TIERS,
 effort_default), so this assistant offers what AGUI's "Models & execution" popover does.
-Checked against each vendor's model list on 2026-10-04.
+Checked against each vendor's model list on 2026-10-04 and 2026-11-27.
 """
 
 from __future__ import annotations
@@ -22,42 +22,47 @@ log = logging.getLogger("infrarisk.assistant")
 PROVIDERS: dict[str, dict[str, Any]] = {
     "anthropic": {
         "label": "Claude",
-        "models": ["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-4-5"],
+        # no Fable: at $8 / $40 per M tokens it costs twice Opus 5.5 (the owner, 2026-11-27)
+        "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
         "default": "claude-sonnet-5-5",
     },
     "gemini": {
         "label": "Gemini",
-        "models": ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.1-pro-preview",
+        # 4 Neon in place of 3.1 Pro since 2026-11-27
+        "models": ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash",
                    "gemini-3.5-flash-lite"],
         "default": "gemini-4-hydrogen",
     },
     "openai": {
         "label": "OpenAI",
-        "models": ["gpt-6-luna", "gpt-6.1-sol", "gpt-6-astra"],
+        # Sol and Astra at 6.2 since 2026-11-27 (standard tier only: their flex answers 400,
+        # providers/openai.NO_FLEX)
+        "models": ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"],
         "default": "gpt-6-luna",
     },
 }
 
 # The reasoning levels a request may pick, by provider ("*") with per-model exceptions; an
 # empty list means the model has no effort control. Claude takes `output_config.effort`,
-# GPT-6 `reasoning.effort`, Gemini 3 `thinking_level`. Haiku 4.5 does not take the
-# parameter; Gemini 4 Hydrogen (checked live 2026-11-17), 3.8 Flash and 3.1 Pro answer
-# `minimal` with a 400, only Flash-Lite takes it.
+# GPT-6 `reasoning.effort`, Gemini 3 and 4 `thinking_level`. Every current Claude takes all
+# five (Haiku 5.5 too; 4.5 took none); Gemini 4 Hydrogen and Neon (checked live 2026-11-17
+# and 2026-11-27), 3.8 Flash and 3.1 Pro answer `minimal` with a 400, only Flash-Lite takes it.
 EFFORT_LEVELS: dict[str, dict[str, list[str]]] = {
-    "anthropic": {"*": ["low", "medium", "high", "xhigh", "max"], "claude-haiku-4-5": []},
+    "anthropic": {"*": ["low", "medium", "high", "xhigh", "max"]},
     "gemini": {
         "*": ["low", "medium", "high"],
         "gemini-3.5-flash-lite": ["minimal", "low", "medium", "high"],
     },
     "openai": {"*": ["low", "medium", "high", "xhigh", "max"]},
 }
-# What a model runs at when no level is sent (the vendor's API default; Opus 5.5 lowered it
-# to medium).
+# What a model runs at when no level is sent (the vendor's API default; Opus 5.5 and Haiku 5.5
+# run at medium).
 EFFORT_API_DEFAULT = {
     "anthropic": "high",
     "gemini": "high",
     "openai": "medium",
     "claude-opus-5-5": "medium",
+    "claude-haiku-5-5": "medium",
 }
 # Models whose default level is SENT when the request picks none (AGUI's platform default
 # for GPT-6 Luna, its smallest tier). For every other model "Default" sends nothing.
