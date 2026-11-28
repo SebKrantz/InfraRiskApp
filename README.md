@@ -261,8 +261,8 @@ and `location`.
 **Flex.** On Vertex, flex is [Flex PayGo](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/flex-paygo),
 asked for with the header `X-Vertex-AI-LLM-Shared-Request-Type: flex` instead of `service_tier`. It
 runs only at the `global` location and only for the models in `VERTEX_FLEX_MODELS`, which holds
-three of the table's four Gemini models (Vertex refused flex for `gemini-4-hydrogen`, 400, checked
-2026-11-17); any other model or location logs a warning and runs at the standard tier. The 15-minute timeout and the back-off-then-standard fallback are unchanged, and the fallback
+two of the table's four Gemini models (Vertex refused flex for `gemini-4-hydrogen` and
+`gemini-4-neon`, 400, checked 2026-11-17 and 2026-11-27); any other model or location logs a warning and runs at the standard tier. The 15-minute timeout and the back-off-then-standard fallback are unchanged, and the fallback
 drops the header.
 
 **Docker.** `docker-compose.yml` passes no assistant settings to the container today, so the

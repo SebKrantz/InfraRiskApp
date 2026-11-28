@@ -48,7 +48,9 @@ _sleep = time.sleep  # a seam for the tests
 # generative-ai/docs/flex-paygo, read 2026-10-13). With no Provisioned Throughput, which the
 # header would use first, the request runs at flex.
 VERTEX_FLEX_HEADERS = {"X-Vertex-AI-LLM-Shared-Request-Type": "flex"}
-# Vertex refused flex for gemini-4-hydrogen (400 "Flex API is not supported", checked 2026-11-17).
+# Vertex refused flex for gemini-4-hydrogen (400 "Flex API is not supported", checked 2026-11-17)
+# and for gemini-4-neon (400, checked 2026-11-27). gemini-3.1-pro-preview stays: the list is
+# Google's, not the models offered.
 VERTEX_FLEX_MODELS = frozenset({
     "gemini-3.8-flash-cyber", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash",
     "gemini-3.5-flash-lite", "gemini-3.1-flash-lite-image", "gemini-3-pro-image",
