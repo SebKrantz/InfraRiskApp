@@ -17,6 +17,7 @@ import time
 import uuid
 from typing import Any, Iterator
 
+import aei_models
 import google.auth
 from google import genai
 from google.genai import errors, types
@@ -44,19 +45,11 @@ FLEX_TIMEOUT_MS = 900_000
 _CAPACITY = (429, 503)
 _sleep = time.sleep  # a seam for the tests
 # Vertex AI's flex is Flex PayGo, asked for with this header (its docs name no service_tier),
-# at the global endpoint only, for the models below (docs.cloud.google.com/vertex-ai/
-# generative-ai/docs/flex-paygo, read 2026-10-13). With no Provisioned Throughput, which the
-# header would use first, the request runs at flex.
+# at the global endpoint only, for the models in aei-models' `vertex_flex` (Google's list;
+# Gemini 4 Hydrogen and Neon are not on it, so a flex chat runs them at the standard tier).
+# With no Provisioned Throughput, which the header would use first, the request runs at flex.
 VERTEX_FLEX_HEADERS = {"X-Vertex-AI-LLM-Shared-Request-Type": "flex"}
-# Vertex refused flex for gemini-4-hydrogen (400 "Flex API is not supported", checked 2026-11-17)
-# and for gemini-4-neon (400, checked 2026-11-27). gemini-3.1-pro-preview stays: the list is
-# Google's, not the models offered.
-VERTEX_FLEX_MODELS = frozenset({
-    "gemini-3.8-flash-cyber", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash",
-    "gemini-3.5-flash-lite", "gemini-3.1-flash-lite-image", "gemini-3-pro-image",
-    "gemini-3.1-flash-image", "gemini-3.5-flash", "gemini-3.1-flash-lite",
-    "gemini-3.1-pro-preview", "gemini-3-flash-preview",
-})
+VERTEX_FLEX_MODELS = aei_models.vertex_flex()
 _CLOUD_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
 

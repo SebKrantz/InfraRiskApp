@@ -8,12 +8,16 @@
 #   docker compose up -d --build
 #   # with TLS reverse proxy:
 #   docker compose --profile proxy up -d --build
+#
+# The build needs a GitHub token for the private aei-models package:
+#   GITHUB_TOKEN=$(gh auth token) docker compose up -d --build
 
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      secrets: [github_token]
     image: infrarisk-app:latest
     container_name: infrarisk-app
     restart: unless-stopped
@@ -83,3 +87,7 @@ volumes:
   infrarisk_uploads:
   caddy_data:
   caddy_config:
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN

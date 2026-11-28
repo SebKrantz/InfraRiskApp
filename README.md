@@ -222,6 +222,10 @@ gemini, openai. `ANTHROPIC_MODEL`, `GEMINI_MODEL` and `OPENAI_MODEL` replace tha
 default model, honoured only when the value is one of the provider's models in the assistant's
 model table; any other value is ignored with a warning in the log.
 
+**The model table** (models offered, defaults, reasoning levels, which models lack flex) is
+`models.toml` in the private package [aei-models](https://github.com/AEILabs/aei-models), shared
+with AGUI and the other platforms and pinned by tag in `backend/requirements.txt`; change it there.
+
 ### Gemini on Vertex AI
 
 The Gemini provider runs on one of two backends, chosen by `GEMINI_BACKEND` in `backend/.env`:
@@ -260,9 +264,8 @@ and `location`.
 
 **Flex.** On Vertex, flex is [Flex PayGo](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/flex-paygo),
 asked for with the header `X-Vertex-AI-LLM-Shared-Request-Type: flex` instead of `service_tier`. It
-runs only at the `global` location and only for the models in `VERTEX_FLEX_MODELS`, which holds
-two of the table's four Gemini models (Vertex refused flex for `gemini-4-hydrogen` and
-`gemini-4-neon`, 400, checked 2026-11-17 and 2026-11-27); any other model or location logs a warning and runs at the standard tier. The 15-minute timeout and the back-off-then-standard fallback are unchanged, and the fallback
+runs only at the `global` location and only for the models in `VERTEX_FLEX_MODELS` (aei-models'
+`vertex_flex`, Google's list); any other model or location logs a warning and runs at the standard tier. The 15-minute timeout and the back-off-then-standard fallback are unchanged, and the fallback
 drops the header.
 
 **Docker.** `docker-compose.yml` passes no assistant settings to the container today, so the
