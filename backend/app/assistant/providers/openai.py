@@ -37,8 +37,8 @@ MAX_TOKENS_FOR = {"xhigh": 64_000, "max": 64_000}
 # the client waits FLEX_TIMEOUT seconds (OpenAI's advice: 15 min).
 FLEX_RETRIES = 4
 FLEX_TIMEOUT = 900.0
-# Models without flex (aei-models' `no_flex`: GPT-6.2 Sol and Astra answer service_tier=flex
-# with a 400): a flex chat sends them at the standard tier.
+# Models without flex (aei-models' `no_flex`: OpenAI answers their service_tier=flex with a
+# 400): a flex chat sends them at the standard tier.
 NO_FLEX = aei_models.openai_no_flex()
 _sleep = time.sleep  # a seam for the tests
 

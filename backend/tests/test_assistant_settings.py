@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import aei_models  # noqa: E402
 import httpx2  # noqa: E402  (the openai SDK's HTTP layer)
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -42,52 +43,59 @@ def with_keys(**keys: str):
     )
 
 
+# The table is aei-models' models.toml: the tests take their models, levels and tiers from
+# it, by role or property, and never write them out, so a change of the table breaks none.
+TABLE = aei_models.providers()
+TIERS = aei_models.service_tiers()
+_LEVELS = aei_models.effort_levels()
+_API_DEFAULT = aei_models.effort_api_default()
+_SENT = {m: roles["platform"] for m, roles in aei_models.effort().items() if "platform" in roles}
+
+
+def default(provider: str) -> str:
+    """The model a provider opens on: aei-models' `platform` role."""
+    return TABLE[provider]["roles"]["platform"]
+
+
+def levels(provider: str, model: str) -> list[str]:
+    """The levels aei-models gives `model`: its own entry, else its provider's "*"."""
+    return _LEVELS[provider].get(model, _LEVELS[provider]["*"])
+
+
+def sent(model: str) -> str | None:
+    """What a Default sends for `model`: aei-models' `platform` effort, else nothing."""
+    return _SENT.get(model)
+
+
+def others(provider: str) -> list[str]:
+    """The other providers' defaults: models `provider` never offers."""
+    return [default(p) for p in TABLE if p != provider]
+
+
 class ModelTable(unittest.TestCase):
     def test_models_defaults_and_order(self):
-        table = {p: (s["models"], s["default"]) for p, s in models.PROVIDERS.items()}
-        self.assertEqual(list(table), ["anthropic", "gemini", "openai"])
-        self.assertEqual(
-            table["anthropic"],
-            (["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], "claude-sonnet-5-5"),
-        )
-        self.assertEqual(
-            table["gemini"],
-            (["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash",
-              "gemini-3.5-flash-lite"],
-             "gemini-4-hydrogen"),
-        )
-        self.assertEqual(
-            table["openai"], (["gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"], "gpt-6-luna")
-        )
-        self.assertEqual([s["label"] for s in models.PROVIDERS.values()],
-                         ["Claude", "Gemini", "OpenAI"])
+        """aei-models' providers in its order, each opening on its `platform` role."""
+        self.assertEqual(list(models.PROVIDERS), list(TABLE))
+        for pid, p in TABLE.items():
+            self.assertEqual(models.PROVIDERS[pid],
+                             {"label": p["label"], "models": p["models"], "default": default(pid)})
 
     def test_effort_levels_and_defaults(self):
-        five = ["low", "medium", "high", "xhigh", "max"]
-        # Hydrogen and Neon (checked live 2026-11-17 and 2026-11-27) and 3.8 Flash answer
-        # `minimal` with a 400
-        three = ["low", "medium", "high"]
-        cases = {
-            ("anthropic", "claude-opus-5-5"): (five, "medium"),
-            ("anthropic", "claude-sonnet-5-5"): (five, "high"),
-            ("anthropic", "claude-haiku-5-5"): (five, "medium"),
-            ("gemini", "gemini-4-hydrogen"): (three, "high"),
-            ("gemini", "gemini-4-neon"): (three, "high"),
-            ("gemini", "gemini-3.8-flash"): (three, "high"),
-            ("gemini", "gemini-3.5-flash-lite"): (["minimal", *three], "high"),
-            ("openai", "gpt-6-luna"): (five, "high"),
-            ("openai", "gpt-6.2-sol"): (five, "medium"),
-            ("openai", "gpt-6.2-astra"): (five, "medium"),
-        }
-        for (provider, model), (levels, default) in cases.items():
-            with self.subTest(model=model):
-                self.assertEqual(models.effort_levels(provider, model), levels)
-                self.assertEqual(models.effort_default(provider, model), default)
+        """A model's levels are its own entry, else its provider's "*". Its Default is the
+        level sent for the `platform` role, else the API default (the model's own, else its
+        provider's); a model without levels has none."""
+        for provider, p in TABLE.items():
+            for model in p["models"]:
+                takes = levels(provider, model)
+                api = _API_DEFAULT.get(model, _API_DEFAULT[provider])
+                with self.subTest(model=model):
+                    self.assertEqual(models.effort_levels(provider, model), takes)
+                    self.assertEqual(models.effort_default(provider, model),
+                                     (sent(model) or api) if takes else None)
 
     def test_tiers(self):
-        self.assertEqual(models.service_tiers("anthropic"), ["standard"])
-        self.assertEqual(models.service_tiers("gemini"), ["standard", "flex"])
-        self.assertEqual(models.service_tiers("openai"), ["standard", "flex"])
+        for provider, tiers in TIERS.items():
+            self.assertEqual(models.service_tiers(provider), tiers)
 
     def test_default_provider(self):
         with with_keys(**ALL_KEYS):
@@ -107,119 +115,88 @@ class ModelTable(unittest.TestCase):
             self.assertEqual(models.default_provider(), "gemini")
 
     def test_model_env_override_counts_only_inside_the_table(self):
+        other = next((m for m in TABLE["gemini"]["models"] if m != default("gemini")), None)
+        if other is None:
+            self.skipTest("the table offers one Gemini model only")
+        # another provider's model is ignored; another of the provider's own is honoured
         with mock.patch.object(
             config, "ASSISTANT_MODEL_ENV",
-            {"anthropic": "claude-sonnet-5", "gemini": "gemini-4-neon", "openai": "gpt-6.1-sol"},
+            {"anthropic": others("anthropic")[0], "gemini": other, "openai": others("openai")[0]},
         ):
-            self.assertEqual(models.default_model("anthropic"), "claude-sonnet-5-5")  # stale ID
-            self.assertEqual(models.default_model("gemini"), "gemini-4-neon")
-            self.assertEqual(models.default_model("openai"), "gpt-6-luna")  # no longer offered
+            self.assertEqual(models.default_model("anthropic"), default("anthropic"))
+            self.assertEqual(models.default_model("gemini"), other)
+            self.assertEqual(models.default_model("openai"), default("openai"))
 
     def test_ignored_model_override_warns_once_per_variable_and_value(self):
-        env = {"anthropic": "", "gemini": "gemini-3-flash-preview", "openai": ""}
+        gemini = TABLE["gemini"]
+        stray, another = others("gemini")[:2]   # other providers' models
+        env = {"anthropic": "", "gemini": stray, "openai": ""}
         models._warned.clear()
         with mock.patch.object(config, "ASSISTANT_MODEL_ENV", env):
             with self.assertLogs("infrarisk.assistant", level="WARNING") as cm:
                 for _ in range(3):  # /meta asks on every request: still one line
-                    self.assertEqual(models.default_model("gemini"), "gemini-4-hydrogen")
+                    self.assertEqual(models.default_model("gemini"), default("gemini"))
             self.assertEqual(len(cm.records), 1)
             msg = cm.records[0].getMessage()
-            self.assertIn("GEMINI_MODEL='gemini-3-flash-preview' is not one of Gemini's models", msg)
-            self.assertIn("gemini-4-hydrogen, gemini-4-neon, gemini-3.8-flash", msg)
-            self.assertTrue(msg.endswith("using gemini-4-hydrogen"))
+            self.assertIn(f"GEMINI_MODEL={stray!r} is not one of {gemini['label']}'s models", msg)
+            self.assertIn(", ".join(gemini["models"]), msg)
+            self.assertTrue(msg.endswith(f"using {default('gemini')}"))
             # another value is another line; a valid or empty override is silent
-            env["gemini"] = "gemini-2.5-pro"
+            env["gemini"] = another
             with self.assertLogs("infrarisk.assistant", level="WARNING") as cm:
                 models.default_model("gemini")
             self.assertEqual(len(cm.records), 1)
-            env["gemini"] = "gemini-3.5-flash-lite"
+            env["gemini"] = gemini["models"][-1]
             with self.assertNoLogs("infrarisk.assistant", level="WARNING"):
-                self.assertEqual(models.default_model("gemini"), "gemini-3.5-flash-lite")
-                self.assertEqual(models.default_model("openai"), "gpt-6-luna")
+                self.assertEqual(models.default_model("gemini"), gemini["models"][-1])
+                self.assertEqual(models.default_model("openai"), default("openai"))
 
     def test_choose_validates(self):
         with with_keys(**ALL_KEYS):
-            # nothing asked: default provider and model, nothing sent
-            self.assertEqual(
-                models.choose(None, None), ("anthropic", "claude-sonnet-5-5", None, "standard")
-            )
-            self.assertEqual(
-                models.choose("anthropic", "claude-opus-5-5", "xhigh", "flex"),
-                ("anthropic", "claude-opus-5-5", "xhigh", "standard"),  # no flex for Claude
-            )
-            self.assertEqual(
-                models.choose("gemini", "gemini-4-neon", "medium", "flex"),
-                ("gemini", "gemini-4-neon", "medium", "flex"),  # Neon takes medium
-            )
-            self.assertEqual(  # `minimal` is a 400 on Hydrogen, Neon and 3.8 Flash: dropped
-                models.choose("gemini", "gemini-3.8-flash", "minimal", "flex"),
-                ("gemini", "gemini-3.8-flash", None, "flex"),
-            )
-            self.assertEqual(
-                models.choose("gemini", "gemini-4-hydrogen", "minimal"),
-                ("gemini", "gemini-4-hydrogen", None, "standard"),
-            )
-            self.assertEqual(  # low, medium and high go as chosen; there is no xhigh
-                [models.choose("gemini", "gemini-4-hydrogen", e)[2]
-                 for e in ("low", "medium", "high", "xhigh")],
-                ["low", "medium", "high", None],
-            )
-            self.assertEqual(
-                models.choose("gemini", "gemini-4-neon", "minimal"),
-                ("gemini", "gemini-4-neon", None, "standard"),
-            )
-            self.assertEqual(  # only Flash-Lite takes it
-                models.choose("gemini", "gemini-3.5-flash-lite", "minimal"),
-                ("gemini", "gemini-3.5-flash-lite", "minimal", "standard"),
-            )
-            self.assertEqual(
-                models.choose("anthropic", "claude-haiku-5-5", "high"),
-                ("anthropic", "claude-haiku-5-5", "high", "standard"),  # Haiku 5.5 takes all five
-            )
-            # a model no longer offered (2026-11-27) runs at the provider's default (which
-            # takes the level asked for)
-            for provider, gone, default in [("anthropic", "claude-fable-5-1", "claude-sonnet-5-5"),
-                                            ("anthropic", "claude-haiku-4-5", "claude-sonnet-5-5"),
-                                            ("gemini", "gemini-3.1-pro-preview", "gemini-4-hydrogen"),
-                                            ("openai", "gpt-6.1-sol", "gpt-6-luna"),
-                                            ("openai", "gpt-6-astra", "gpt-6-luna")]:
-                self.assertEqual(models.choose(provider, gone, "high"),
-                                 (provider, default, "high", "standard"))
-            # a model the provider does not offer runs at the provider's default
-            self.assertEqual(
-                models.choose("gemini", "claude-opus-5-5"),
-                ("gemini", "gemini-4-hydrogen", None, "standard"),
-            )
-            self.assertEqual(
-                models.choose("anthropic", "claude-sonnet-5"),
-                ("anthropic", "claude-sonnet-5-5", None, "standard"),
-            )
-            # an unknown level is dropped, a Default for Luna is SENT as high
-            self.assertEqual(
-                models.choose("openai", "gpt-6-luna", "bogus"),
-                ("openai", "gpt-6-luna", "high", "standard"),
-            )
-            self.assertEqual(
-                models.choose("openai", "gpt-6.2-sol"), ("openai", "gpt-6.2-sol", None, "standard")
-            )
-            self.assertEqual(
-                models.choose("openai", "gpt-6-luna", "max", "flex"),
-                ("openai", "gpt-6-luna", "max", "flex"),
-            )
+            # nothing asked: default provider and model, and the model's Default
+            first = default("anthropic")
+            self.assertEqual(models.choose(None, None),
+                             ("anthropic", first, sent(first), "standard"))
+            for provider, p in TABLE.items():
+                flex = "flex" if "flex" in TIERS[provider] else "standard"
+                for model in p["models"]:
+                    with self.subTest(model=model):
+                        # a level the model takes goes as chosen, with flex where the
+                        # provider has it ...
+                        for level in levels(provider, model):
+                            self.assertEqual(models.choose(provider, model, level, "flex"),
+                                             (provider, model, level, flex))
+                        # ... a level it does not take (or an unknown one) is
+                        # dropped: the model's Default is sent, or nothing
+                        for level in ("minimal", "xhigh", "bogus", None):
+                            if level not in levels(provider, model):
+                                self.assertEqual(models.choose(provider, model, level),
+                                                 (provider, model, sent(model), "standard"))
+                # a model the provider does not offer (an old ID; here another provider's) runs at
+                # the provider's default, with the level asked for if that one takes it
+                d = default(provider)
+                for stray in others(provider):
+                    for level in ("high", None):
+                        self.assertEqual(
+                            models.choose(provider, stray, level),
+                            (provider, d, level if level in levels(provider, d) else sent(d),
+                             "standard"),
+                        )
         with with_keys(**ALL_KEYS):
             # C: a named model outside the table: the default, with ONE warning line ...
+            stray = others("gemini")[0]
             with self.assertLogs("infrarisk.assistant", level="WARNING") as cm:
-                models.choose("gemini", "gemini-3-flash-preview")
+                models.choose("gemini", stray)
             self.assertEqual(
                 [r.getMessage() for r in cm.records],
-                ["chat: model 'gemini-3-flash-preview' is not offered for gemini; "
-                 "using gemini-4-hydrogen"],
+                [f"chat: model {stray!r} is not offered for gemini; using {default('gemini')}"],
             )
             # ... and none when no model was named, or a listed one
             with self.assertNoLogs("infrarisk.assistant", level="WARNING"):
                 models.choose("gemini", None)
                 models.choose("gemini", "")
-                models.choose("gemini", "gemini-4-neon")
+                for model in TABLE["gemini"]["models"]:
+                    models.choose("gemini", model)
         with with_keys(GEMINI_API_KEY="g"):
             with self.assertRaises(ValueError):
                 models.choose("anthropic", None)
@@ -253,21 +230,13 @@ class MetaEndpoint(unittest.TestCase):
             )
             self.assertEqual(set(p["efforts"]), set(p["models"]))
             self.assertEqual(set(p["effort_default"]), set(p["models"]))
-        self.assertEqual(by_id["anthropic"]["label"], "Claude")
-        self.assertEqual(by_id["anthropic"]["efforts"]["claude-haiku-5-5"],
-                         ["low", "medium", "high", "xhigh", "max"])
-        self.assertEqual(by_id["anthropic"]["effort_default"]["claude-haiku-5-5"], "medium")
-        self.assertEqual(by_id["anthropic"]["effort_default"]["claude-opus-5-5"], "medium")
-        self.assertEqual(by_id["gemini"]["efforts"]["gemini-4-neon"], ["low", "medium", "high"])
-        self.assertEqual(by_id["gemini"]["efforts"]["gemini-3.8-flash"], ["low", "medium", "high"])
-        self.assertEqual(by_id["gemini"]["efforts"]["gemini-4-hydrogen"], ["low", "medium", "high"])
-        self.assertEqual(by_id["gemini"]["default_model"], "gemini-4-hydrogen")
-        self.assertEqual(
-            by_id["gemini"]["efforts"]["gemini-3.5-flash-lite"], ["minimal", "low", "medium", "high"]
-        )
-        self.assertEqual(by_id["openai"]["effort_default"]["gpt-6-luna"], "high")
-        self.assertEqual(by_id["openai"]["tiers"], ["standard", "flex"])
-        self.assertEqual(by_id["anthropic"]["tiers"], ["standard"])
+            # aei-models' table, as served
+            table = TABLE[pid]
+            self.assertEqual((p["label"], p["models"], p["default_model"], p["tiers"]),
+                             (table["label"], table["models"], default(pid), TIERS[pid]))
+            self.assertEqual(p["efforts"], {m: levels(pid, m) for m in table["models"]})
+            self.assertEqual(p["effort_default"],
+                             {m: models.effort_default(pid, m) for m in table["models"]})
         self.assertNotIn('"a"', str(data))  # availability booleans only, never a key
 
     def test_no_key_hides_the_assistant(self):
@@ -283,21 +252,25 @@ class MetaEndpoint(unittest.TestCase):
             seen.update(provider=provider, model=model, **kw)
             yield schema.sse("done", {"reason": "end_turn"})
 
+        model = TABLE["openai"]["models"][-1]
+        level = (levels("openai", model) or [None])[-1]
+        tier = "flex" if "flex" in TIERS["openai"] else "standard"
         with with_keys(**ALL_KEYS), mock.patch.object(loop, "run", fake_run):
             res = self.client.post(
                 "/api/assistant/chat",
-                json={"message": "hi", "provider": "openai", "model": "gpt-6.2-sol",
-                      "effort": "xhigh", "service_tier": "flex"},
+                json={"message": "hi", "provider": "openai", "model": model,
+                      "effort": level, "service_tier": "flex"},
             )
             self.assertEqual(res.status_code, 200)
             self.assertEqual(
                 (seen["provider"], seen["model"], seen["effort"], seen["service_tier"]),
-                ("openai", "gpt-6.2-sol", "xhigh", "flex"),
+                ("openai", model, level or sent(model), tier),
             )
             self.client.post("/api/assistant/chat", json={"message": "hi"})
+            first = default("anthropic")
             self.assertEqual(
                 (seen["provider"], seen["model"], seen["effort"], seen["service_tier"]),
-                ("anthropic", "claude-sonnet-5-5", None, "standard"),
+                ("anthropic", first, sent(first), "standard"),
             )
             # an unkeyed provider is refused; so is a chat with no key at all
             gem = self.client.post(
@@ -394,10 +367,15 @@ class OpenAIAdapter(unittest.TestCase):
         return prov
 
     def _run(self, create, **opts):
+        """A turn of an OpenAI model with flex (not in aei-models' `no_flex`)."""
+        model = next((m for m in TABLE["openai"]["models"]
+                      if m not in aei_models.openai_no_flex()), None)
+        if model is None:
+            self.skipTest("the table has no OpenAI model with flex")
         prov = self._provider(create)
         slept: list[float] = []
         with mock.patch.object(openai_provider, "_sleep", slept.append):
-            events = list(prov.stream_turn("gpt-6-luna", "sys", [], [], **opts))
+            events = list(prov.stream_turn(model, "sys", [], [], **opts))
         return events, slept
 
     def _ok_stream(self):
@@ -439,9 +417,12 @@ class OpenAIAdapter(unittest.TestCase):
         self.assertEqual(calls[0]["timeout"], 900.0)
 
     def test_a_model_without_flex_is_sent_at_standard(self):
-        """GPT-6.2 Sol and Astra answer service_tier=flex with a 400 (2026-11-27): a flex
-        chat sends them at the standard tier."""
-        for model in ("gpt-6.2-sol", "gpt-6.2-astra"):
+        """A model in aei-models' `no_flex` (OpenAI answers its service_tier=flex with a 400):
+        a flex chat sends it at the standard tier."""
+        no_flex = sorted(aei_models.openai_no_flex())
+        if not no_flex:
+            self.skipTest("the table has no OpenAI model without flex")
+        for model in no_flex:
             calls = []
             prov = self._provider(lambda **kw: calls.append(kw) or self._ok_stream())
             with self.subTest(model=model), \
@@ -558,7 +539,7 @@ class GeminiAdapter(unittest.TestCase):
         self._run(generate)
         self.assertIsNone(cfgs[1].thinking_config)
 
-    def test_hydrogen_thinks_only_at_the_level_chosen_and_never_returns_thoughts(self):
+    def test_the_default_model_thinks_only_at_the_level_chosen_and_never_returns_thoughts(self):
         cfgs = []
 
         def generate(model, contents, config):
@@ -567,9 +548,9 @@ class GeminiAdapter(unittest.TestCase):
 
         prov = self._provider(generate)
         with mock.patch.object(config, "GEMINI_BACKEND", "developer"):
-            list(prov.stream_turn("gemini-4-hydrogen", "sys", [], []))
-            list(prov.stream_turn("gemini-4-hydrogen", "sys", [], [], effort="medium"))
-        self.assertIsNone(cfgs[0].thinking_config)   # the model's own default: high
+            list(prov.stream_turn(default("gemini"), "sys", [], []))
+            list(prov.stream_turn(default("gemini"), "sys", [], [], effort="medium"))
+        self.assertIsNone(cfgs[0].thinking_config)   # nothing sent: the model's own default
         self.assertEqual(cfgs[1].thinking_config.thinking_level, types.ThinkingLevel.MEDIUM)
         self.assertIsNone(cfgs[1].thinking_config.include_thoughts)
 

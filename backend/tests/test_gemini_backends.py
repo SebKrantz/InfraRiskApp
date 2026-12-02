@@ -18,6 +18,7 @@ from unittest import mock
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
+import aei_models  # noqa: E402
 from google.oauth2 import credentials as oauth2  # noqa: E402
 from google.genai import _api_client  # noqa: E402
 from google.genai import errors as genai_errors  # noqa: E402
@@ -27,9 +28,12 @@ from app.assistant import models, schema  # noqa: E402
 from app.assistant.providers import gemini as adapter  # noqa: E402
 
 FLEX_HEADER = "X-Vertex-AI-LLM-Shared-Request-Type"
-MODEL = "gemini-3.8-flash"       # a model with Flex PayGo, which the flex tests need
-HYDROGEN = "gemini-4-hydrogen"   # none: Vertex refused flex for it (400, 2026-11-17)
-NEON = "gemini-4-neon"           # none either (400, 2026-11-27)
+# From aei-models' models.toml, never written out here. MODEL: a model with Flex PayGo on
+# Vertex (an offered one if there is one), which the flex tests need; OFF_FLEX: the offered
+# models without it, which a flex chat runs at the standard tier.
+_GEMINI, _FLEX = aei_models.providers()["gemini"]["models"], aei_models.vertex_flex()
+MODEL = next((m for m in _GEMINI if m in _FLEX), min(_FLEX))
+OFF_FLEX = [m for m in _GEMINI if m not in _FLEX]
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 VERTEX_URL = "https://aiplatform.googleapis.com/v1beta1/"
 STREAM = f"{MODEL}:streamGenerateContent?alt=sse"
@@ -309,9 +313,7 @@ class Flex(unittest.TestCase):
 
     def test_vertex_flex_that_cannot_be_had_runs_at_standard(self):
         for model, given in [
-            ("gemini-2.5-flash", {}),                                   # not on the Flex PayGo list
-            (HYDROGEN, {}),                                             # refused by Vertex (400)
-            (NEON, {}),                                                 # likewise
+            *((m, {}) for m in OFF_FLEX),                               # not on the Flex PayGo list
             (MODEL, {"VERTEX_LOCATION": "europe-west4"}),               # Flex PayGo is global only
             (MODEL, {"VERTEX_LOCATION": "europe-west4",                 # a key with a project goes
                      "VERTEX_API_KEY": "k"}),                           # to that location too
@@ -326,9 +328,8 @@ class Flex(unittest.TestCase):
                 self.assertEqual(request.headers["X-Server-Timeout"], "300")
                 self.assertIn("standard tier", logged.output[0])
 
-    def test_every_gemini_model_of_the_table_has_flex_paygo_except_hydrogen_and_neon(self):
-        self.assertEqual(set(models.PROVIDERS["gemini"]["models"]) - adapter.VERTEX_FLEX_MODELS,
-                         {HYDROGEN, NEON})
+    def test_the_flex_paygo_list_is_aei_models(self):
+        self.assertEqual(adapter.VERTEX_FLEX_MODELS, aei_models.vertex_flex())
 
     def test_a_standard_request_after_a_flex_one_carries_nothing_of_it(self):
         for backend, given in [("developer", {"GEMINI_API_KEY": "k"}),
