@@ -46,7 +46,7 @@ _CAPACITY = (429, 503)
 _sleep = time.sleep  # a seam for the tests
 # Vertex AI's flex is Flex PayGo, asked for with this header (its docs name no service_tier),
 # at the global endpoint only, for the models in aei-models' `vertex_flex` (Google's list;
-# Gemini 4 Hydrogen and Neon are not on it, so a flex chat runs them at the standard tier).
+# a flex chat runs a model not on it at the standard tier).
 # With no Provisioned Throughput, which the header would use first, the request runs at flex.
 VERTEX_FLEX_HEADERS = {"X-Vertex-AI-LLM-Shared-Request-Type": "flex"}
 VERTEX_FLEX_MODELS = aei_models.vertex_flex()

@@ -34,7 +34,7 @@ EFFORT_LEVELS: dict[str, dict[str, list[str]]] = aei_models.effort_levels()
 EFFORT_API_DEFAULT: dict[str, str] = aei_models.effort_api_default()
 SERVICE_TIERS: dict[str, list[str]] = aei_models.service_tiers()
 # Models whose default level is SENT when the request picks none: aei-models' `platform`
-# effort (GPT-6 Luna at high). For every other model "Default" sends nothing.
+# effort. For every other model "Default" sends nothing.
 EFFORT_SENT: dict[str, str] = {
     m: roles["platform"] for m, roles in aei_models.effort().items() if "platform" in roles
 }
