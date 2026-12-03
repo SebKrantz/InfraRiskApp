@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   FileText,
   Map as MapIcon,
+  Presentation,
   Table,
 } from 'lucide-react'
 
@@ -18,6 +19,7 @@ const ICONS = {
   map: MapIcon,
   png: BarChart3,
   docx: FileText,
+  pptx: Presentation,
   xlsx: FileSpreadsheet,
   csv: Table,
   gpkg: Database,

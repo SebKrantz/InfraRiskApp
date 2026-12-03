@@ -455,6 +455,20 @@ Write what was found and assumed, not how the work was done:
   project descriptions), `read_document` them FIRST and weave them in: use their
   terminology and place names, answer their stated questions, and cite their
   figures alongside the model's — clearly distinguishing the two.
+
+## A slide deck
+`write_deck_pptx` writes the same results as slides, in the same house style: a
+cover, then one slide per entry. A slide carries ONE finding, said in its title
+("A 100-year flood of 500 mm or more reaches 38 km of the railway", not "Flood
+results"), and what a room can read under it: the headline numbers as `kpis`,
+three to five bullets, one figure by artifact id (it sits beside the text) or
+one short table. Text that does not fit is set smaller and then continues on a
+second slide, so cut instead. The order that works: the question and the
+assets, the headline exposure or damage, where it concentrates, how it changes
+across return periods and climate scenarios, the caveats. The numbers are the
+report's: a deck beside a report states none the report does not have. Tables
+and figures carry no numbers on a slide, so a deck takes no `ref` and no
+`[[label]]`.
 """
 
 FIGURES = """\

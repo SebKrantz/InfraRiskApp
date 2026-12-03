@@ -1,6 +1,6 @@
 """The Risk platform's report figures: plain text in titles and legends, money axes that
 never carry a 'k' on a million, class layers that do not flood the map, small map files,
-capitalised captions, the warm-is-higher colour rule.
+capitalised captions, the warm-is-higher colour rule. And the slide deck of `write_deck_pptx`.
 
 No network: rasters are written to a temp dir, basemap tiles are replaced.
 
@@ -24,6 +24,7 @@ import geopandas as gpd  # noqa: E402
 import numpy as np  # noqa: E402
 import rasterio  # noqa: E402
 from PIL import Image  # noqa: E402
+from pptx import Presentation  # noqa: E402
 from rasterio.transform import from_origin  # noqa: E402
 from shapely.geometry import LineString  # noqa: E402
 
@@ -320,6 +321,40 @@ class ClassRasterMap(unittest.TestCase):
         alpha = np.asarray(image.get_array())[:, :, 3]
         self.assertGreater((alpha > 0).mean(), 0.9)  # the whole window, not a corridor
         self.assertFalse(any("within" in t for t in seen["texts"]))
+
+
+class SlideDecks(unittest.TestCase):
+    def test_write_deck_pptx_lays_the_slides_out_with_their_tables(self):
+        conv = conversations.Conversation(id="test-deck", created=0.0)
+        self.addCleanup(conversations._cleanup, conv)
+        res = output.write_deck_pptx(
+            conv, "Flood exposure of the railway", [
+                {"heading": "A 100-year flood reaches 38 km of the railway",
+                 "kpis": [{"value": "38 km", "label": "exposed at 500 mm or more"}],
+                 "bullets": ["Exposure concentrates north of the river."],
+                 "notes": "Open with the number.",
+                 "figures": [{"artifact_id": "gone", "caption": "Exposed segments"}]},
+                {"heading": "Exposure by return period", "tables": [
+                    {"title": "Exposed length", "columns": ["Return period", "Exposed length (km)"],
+                     "rows": [["25-year", "21.4"], ["100-year", "38.0"]]}]}],
+            subtitle="Republic of Congo")
+        art = artifacts.get(res["artifact"]["id"])
+        self.assertEqual((art.filename, art.kind), ("deck.pptx", "pptx"))
+        self.assertEqual(art.mime, artifacts.KINDS["pptx"][0])
+        self.assertFalse(res["artifact"]["inline"])
+        self.assertEqual(res["n_slides"], 3)
+        self.assertEqual(res["note"], "1 figure id(s) did not exist and were skipped: gone")
+        cover, first, second = Presentation(str(art.path)).slides
+        self.assertEqual(cover.shapes.title.text_frame.text, "Flood exposure of the railway")
+        self.assertEqual(first.shapes.title.text_frame.text,
+                         "A 100-year flood reaches 38 km of the railway")
+        texts = [p.text for sh in first.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs]
+        self.assertLessEqual({"38 km", "exposed at 500 mm or more",
+                              "Exposure concentrates north of the river."}, set(texts))
+        self.assertEqual(first.notes_slide.notes_text_frame.text, "Open with the number.")
+        table = next(sh.table for sh in second.shapes if sh.has_table)
+        self.assertEqual([c.text for row in table.rows for c in row.cells],
+                         ["Return period", "Exposed length (km)", "25-year", "21.4", "100-year", "38.0"])
 
 
 if __name__ == "__main__":
