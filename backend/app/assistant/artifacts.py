@@ -29,6 +29,10 @@ KINDS = {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         False,
     ),
+    "pptx": (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        False,
+    ),
     "xlsx": (
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         False,
