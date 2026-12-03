@@ -226,6 +226,11 @@ model table; any other value is ignored with a warning in the log.
 `models.toml` in the private package [aei-models](https://github.com/AEILabs/aei-models), shared
 with AGUI and the other platforms and pinned by tag in `backend/requirements.txt`; change it there.
 
+**The report builder** behind `write_report_docx` and `write_deck_pptx` (the AEI Labs house style
+for Word documents and slide decks: styles, layout, logos) is the private package
+[aei-reports](https://github.com/AEILabs/aei-reports), shared with AGUI and the other platforms and
+pinned by tag in `backend/requirements.txt`; change how the documents look there.
+
 ### Gemini on Vertex AI
 
 The Gemini provider runs on one of two backends, chosen by `GEMINI_BACKEND` in `backend/.env`:
@@ -289,7 +294,7 @@ Google refresh tokens (`1//…`), access tokens (`ya29.…`), PEM private-key bl
 | **Analysis** | `run_analysis` (exposure + optional damage cost), `compare_hazards` (return periods, climate scenarios), `sweep_thresholds` (sensitivity), `python_exec` (open-ended, persistent namespace) |
 | **Catalogue** | `list_hazards`, `get_hazard` (method + background paper), `get_hazard_stats`, `list_datasets` |
 | **Figures** | `make_barchart` and `make_map` (the app's own exhibits), `make_chart` and `make_custom_map` (comparisons and bespoke cartography) |
-| **Deliverables** | `write_report_docx`, `export_excel`, `export_csv`, `export_analysis_data` (the app's per-asset CSV/GeoPackage writers) |
+| **Deliverables** | `write_report_docx`, `write_deck_pptx`, `export_excel`, `export_csv`, `export_analysis_data` (the app's per-asset CSV/GeoPackage writers) |
 | **App control** | `ui_show_dataset`, `ui_select_hazard`, `ui_set_threshold`, `ui_set_vulnerability`, `ui_set_display`, `ui_fit_map`, `ui_set_sidebar`, `ui_clear_data`, `ui_read_app_state` |
 
 Report quality is governed by `backend/app/assistant/guides.py` — five written guides the model must

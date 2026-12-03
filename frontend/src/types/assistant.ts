@@ -33,7 +33,7 @@ export interface AssistantMeta {
 
 export interface AssistantArtifact {
   id: string
-  kind: 'chart' | 'map' | 'png' | 'docx' | 'xlsx' | 'csv' | 'gpkg' | 'file'
+  kind: 'chart' | 'map' | 'png' | 'docx' | 'pptx' | 'xlsx' | 'csv' | 'gpkg' | 'file'
   filename: string
   title: string
   url: string

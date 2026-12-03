@@ -545,6 +545,114 @@ def write_report_docx(
 
 
 @tool(
+    "write_deck_pptx",
+    "Write a slide deck (.pptx) in the AEI Labs house style: a cover, then one "
+    "slide per entry of `slides`. A slide's `heading` is its title: the finding "
+    "in a sentence, not a topic. Under it, what a room can read: three to five "
+    "`bullets` or a short paragraph (**bold**, *italic*), `kpis` (stat cards: "
+    "the headline numbers with their units), a table (about twelve rows fit a "
+    "slide; a longer one continues on the next), figures by artifact id (from "
+    "make_barchart / make_map / make_chart / make_custom_map / python_exec: one "
+    "sits beside the text, several side by side). Text that does not fit is set "
+    "smaller, then continues on a second slide: keep slides short. Tables and "
+    "figures carry no numbers on a slide: no `ref`, no [[label]]. Make every "
+    "figure first. Read read_guide('reports') before calling this.",
+    {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "subtitle": {"type": "string"},
+            "filename": {"type": "string", "description": "e.g. flood_exposure.pptx"},
+            "slides": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "heading": {
+                            "type": "string",
+                            "description": "The slide's title: the finding in a sentence.",
+                        },
+                        "kpis": {
+                            "type": "array",
+                            "description": "Stat cards, at most four.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "value": {"type": "string", "description": "e.g. '38 km'"},
+                                    "label": {"type": "string"},
+                                },
+                                "required": ["value", "label"],
+                            },
+                        },
+                        "bullets": {"type": "array", "items": {"type": "string"}},
+                        "paragraphs": {"type": "array", "items": {"type": "string"}},
+                        "tables": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "title": {"type": "string"},
+                                    "columns": {"type": "array", "items": {"type": "string"}},
+                                    "rows": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "description": "Small-print source or "
+                                        "definition note under the table.",
+                                    },
+                                },
+                                "required": ["title", "columns", "rows"],
+                            },
+                        },
+                        "figures": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "artifact_id": {"type": "string"},
+                                    "caption": {"type": "string"},
+                                    "note": {"type": "string"},
+                                },
+                                "required": ["artifact_id", "caption"],
+                            },
+                        },
+                        "notes": {"type": "string", "description": "Speaker notes."},
+                    },
+                },
+            },
+        },
+        "required": ["title", "slides"],
+    },
+)
+def write_deck_pptx(
+    conv: Conversation,
+    title: str,
+    slides: list[dict[str, Any]],
+    subtitle: str | None = None,
+    filename: str = "deck.pptx",
+) -> dict[str, Any]:
+    figure_paths = {a.id: a.path for a in artifacts.for_conversation(conv.id)}
+    conv._counter += 1
+    dest = conv.workdir / f"{conv._counter}_{filename}"
+    built = reports.build_pptx(dest, title, subtitle, slides, figure_paths)
+    art = artifacts.add(dest, filename, "pptx", title, conv.id)
+    out: dict[str, Any] = {"artifact": art.public(), "n_slides": built["slides"]}
+    missing = [str(f.get("artifact_id")) for s in slides for f in (s.get("figures") or [])
+               if str(f.get("artifact_id")) not in figure_paths]
+    if missing:
+        out["note"] = (f"{len(missing)} figure id(s) did not exist and were skipped: "
+                       + ", ".join(missing[:4]))
+    if built["warnings"]:
+        out["builder_warnings"] = built["warnings"][:8]
+    return out
+
+
+@tool(
     "export_excel",
     "Write an Excel workbook, one sheet per table. Tables come inline "
     "(columns+rows) or from namespace variables via `source` (a DataFrame, or "
