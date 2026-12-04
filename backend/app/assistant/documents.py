@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from aei_reports import extract
+
 PREVIEW_CHARS = 2_500
 FULL_CHARS = 60_000
 
@@ -25,8 +27,8 @@ def kind_of(path: Path) -> str:
         return "spatial"
     if s in TEXT_SUFFIXES:
         return "text"
-    if s == ".docx":
-        return "docx"
+    if extract.readable(path):          # Word, PowerPoint, PDF (.doc / .ppt converted)
+        return "document"
     if s in TABULAR_SUFFIXES:
         return "tabular"
     return "other"
@@ -36,28 +38,6 @@ def _clip(s: str, limit: int) -> str:
     if len(s) <= limit:
         return s
     return s[:limit] + f"\n... [truncated at {limit} chars — read_document returns more]"
-
-
-def _docx_text(path: Path, limit: int) -> str:
-    import docx
-
-    doc = docx.Document(str(path))
-    parts: list[str] = []
-    total = 0
-    for p in doc.paragraphs:
-        if p.text.strip():
-            line = f"# {p.text}" if p.style.name.startswith("Heading") else p.text
-            parts.append(line)
-            total += len(line)
-            if total > limit:
-                break
-    for t in doc.tables:
-        rows = [" | ".join(c.text for c in r.cells) for r in t.rows[:20]]
-        parts.append("[table]\n" + "\n".join(rows))
-        total += sum(len(r) for r in rows)
-        if total > limit:
-            break
-    return _clip("\n".join(parts), limit)
 
 
 def _tabular_preview(path: Path) -> str:
@@ -83,8 +63,8 @@ def preview(path: Path) -> str | None:
     try:
         if kind == "text":
             return _clip(path.read_text(errors="replace"), PREVIEW_CHARS)
-        if kind == "docx":
-            return _docx_text(path, PREVIEW_CHARS)
+        if kind == "document":
+            return _clip(extract.text(path, PREVIEW_CHARS), PREVIEW_CHARS)
         if kind == "tabular":
             return _clip(_tabular_preview(path), PREVIEW_CHARS)
     except Exception as exc:  # noqa: BLE001 — a broken file is context too
@@ -103,7 +83,7 @@ def context_note(name: str, path: Path) -> str:
         "destroyed), call load_vulnerability_curve. Otherwise read_document "
         "loads it into the python namespace as a DataFrame.",
         "text": "Context document — full content via read_document.",
-        "docx": "Context document — full content via read_document.",
+        "document": "Context document — full content via read_document.",
         "other": "Available at uploads[...] in python_exec.",
     }[kind]
     head = f"[Attached file: {name} ({size:,} bytes). {access}]"
@@ -116,9 +96,9 @@ def full_content(path: Path) -> dict[str, Any]:
     kind = kind_of(path)
     if kind == "text":
         return {"kind": kind, "content": _clip(path.read_text(errors="replace"), FULL_CHARS)}
-    if kind == "docx":
-        return {"kind": kind, "content": _docx_text(path, FULL_CHARS)}
+    if kind == "document":
+        return {"kind": kind, "content": _clip(extract.text(path, FULL_CHARS), FULL_CHARS)}
     raise ValueError(
-        f"read_document handles text, markdown, Word, CSV and Excel, not {path.suffix!r}. "
+        f"read_document handles text, markdown, Word, PowerPoint, PDF, CSV and Excel, not {path.suffix!r}. "
         "Spatial files go through load_infrastructure."
     )
