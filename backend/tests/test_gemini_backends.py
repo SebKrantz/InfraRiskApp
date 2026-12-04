@@ -289,7 +289,10 @@ class Endpoints(unittest.TestCase):
                 request = wire.sent[0]
                 self.assertEqual([type(e).__name__ for e in events],
                                  ["TextDelta", "Usage", "TurnEnd"])
-                self.assertEqual((request.url, request.headers.get("x-goog-api-key")), (url, key))
+                # The Developer API's version is the SDK's default: v1beta up to google-genai 2.x,
+                # v1 from 3.x.
+                got = request.url.replace("/v1/models/", "/v1beta/models/")
+                self.assertEqual((got, request.headers.get("x-goog-api-key")), (url, key))
                 self.assertFalse(flex_requested(request))
                 self.assertEqual(request.headers["X-Server-Timeout"], "300")   # the client's cap
 
