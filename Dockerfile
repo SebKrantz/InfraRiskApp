@@ -33,6 +33,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     GDAL_CACHEMAX=512
 
 # System libs for rasterio / geopandas / matplotlib
+# poppler-utils: pdftotext, for read_document on an uploaded PDF (aei_reports.extract).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         gdal-bin \
         libgdal-dev \
@@ -40,6 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libproj-dev \
         curl \
         git \
+        poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
