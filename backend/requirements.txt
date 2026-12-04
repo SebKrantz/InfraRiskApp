@@ -35,8 +35,9 @@ google-genai>=2.15    # Gemini provider (Client(enterprise=...) for Vertex AI; a
 openai>=3             # OpenAI provider (Responses API)
 mcp>=2                # MCP server grafted at /mcp
 aei-models @ git+https://github.com/AEILabs/aei-models.git@v2026.11.28   # the model table, shared with AGUI and the platforms
-aei-reports @ git+https://github.com/AEILabs/aei-reports.git@v2026.12.04     # the house-style builder (Word reports, slide decks), shared with AGUI and the platforms
+aei-reports @ git+https://github.com/AEILabs/aei-reports.git@v2026.12.04.1   # the house-style builder (Word reports, slide decks), shared with AGUI and the platforms
 python-docx           # reading .docx uploads; aei-reports builds the Word reports with it
+xlrd                  # .xls uploads (pandas reads them with it)
 openpyxl              # Excel export
 python-dotenv         # backend/.env with API keys; was already installed
 

@@ -11,8 +11,8 @@ from . import tool
 
 @tool(
     "read_document",
-    "Full content of an uploaded context document. Markdown, text and Word "
-    "return their text; CSV and Excel are loaded into the python namespace as "
+    "Full content of an uploaded context document. Markdown, text, Word, "
+    "PowerPoint and PDF return their text; CSV and Excel are loaded into the python namespace as "
     "DataFrames (one per sheet) and summarised. A short preview always arrives "
     "with the upload — call this when you need the rest before analysing or "
     "writing. Terms of reference, inception notes and project documents should "
