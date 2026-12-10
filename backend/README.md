@@ -54,6 +54,7 @@ Optional columns:
 - `description`: Description of the hazard
 - `background_paper`: URL or path to background paper/metadata
 - `nodata_below`: intensity (in the layer's `unit`) under which a cell carries no data, e.g. `49` for the PGA layers; leave empty where unknown. Analysis results use it to say what no data means for the layer.
+- `climate_related`: `true` for climate hazards (flood, cyclone wind, drought, rain-triggered landslides), `false` for geophysical ones (earthquakes and earthquake-triggered landslides); leave empty for exposure layers.
 
 **Note:** The CSV file uses semicolon (`;`) as delimiter, not comma.
 
