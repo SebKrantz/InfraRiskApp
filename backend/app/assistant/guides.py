@@ -205,6 +205,11 @@ a comparison within one.
   lower / upper) and earthquake-triggered.
 - **Drought** — SPI-6 based hazard, duration and event count.
 
+The `climate_related` field (`list_hazards`, `get_hazard`) says which layers are
+climate hazards (`true`: flood, cyclone, drought, precipitation-triggered
+landslides) and which geophysical (`false`: earthquakes and earthquake-triggered
+landslides); it is empty for the two socioeconomic layers, which are exposure.
+
 ## How to run one
 `compare_hazards` with the family's layer list and ONE threshold, so the only
 thing varying is the hazard. It caches every layer, so a follow-up
