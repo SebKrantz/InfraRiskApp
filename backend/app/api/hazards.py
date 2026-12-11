@@ -176,6 +176,15 @@ def load_hazards_dict() -> Dict[str, Dict]:
         raise ValueError(f"Error reading hazard_layers.csv: {str(e)}")
 
 
+def climate_related(hazard: Optional[Dict]) -> Optional[bool]:
+    """Whether the catalogue row marks the layer as a climate hazard (flood,
+    cyclone wind, drought, rain-triggered landslides: True) or a geophysical one
+    (earthquakes and the landslides they trigger: False); None for the layers that
+    are exposure, not a hazard, and wherever the column says nothing readable."""
+    value = str((hazard or {}).get("climate_related")).strip().lower()
+    return {"true": True, "false": False}.get(value)
+
+
 def clear_hazards_cache():
     """Clear the hazards cache (useful for testing or when CSV is updated)"""
     global _hazards_cache
@@ -226,6 +235,8 @@ async def get_hazards():
 
             if hazard_data.get("category"):
                 hazard["category"] = hazard_data["category"]
+
+            hazard["climate_related"] = climate_related(hazard_data)
             
             hazards.append(hazard)
         
@@ -276,6 +287,8 @@ async def get_hazard_info(hazard_id: str):
 
         if hazard_data.get("category"):
             hazard_info["category"] = hazard_data["category"]
+
+        hazard_info["climate_related"] = climate_related(hazard_data)
         
         return JSONResponse(content=hazard_info)
         

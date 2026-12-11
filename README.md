@@ -269,7 +269,10 @@ taken (`BACKEND_URL=http://127.0.0.1:8123 npm run dev`).
 **Hazard Layers CSV** (`data/hazard_layers.csv`):
 - Delimiter: semicolon (`;`)
 - Required columns: `hazard`, `dataset_url`
-- Optional columns: `description`, `background_paper`
+- Optional columns: `description`, `background_paper`, `climate_related` (`true` for flood,
+  cyclone wind, drought and rain-triggered landslides, `false` for earthquakes and
+  earthquake-triggered landslides, empty for exposure layers; `/api/hazards` and `list_hazards`
+  report it)
 
 **Infrastructure Upload Formats**:
 - Shapefile: Zipped with `.shp`, `.shx`, `.dbf` (and optionally `.prj`)

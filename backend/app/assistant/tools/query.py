@@ -12,7 +12,10 @@ from . import tool
 @tool(
     "list_hazards",
     "The hazard catalogue: every layer the app can analyse against, with its "
-    "id, name, unit and category. Categories are Flood hazard, Tropical "
+    "id, name, unit, category and `climate_related` (true for flood, cyclone "
+    "wind, drought and rain-triggered landslides; false for earthquakes and "
+    "earthquake-triggered landslides; null for the two Socioeconomic exposure "
+    "layers). Categories are Flood hazard, Tropical "
     "cyclone, Drought, Landslides, Earthquakes and Socioeconomic. Layers come "
     "in families — return periods (25/50/100/250/475/975 years) and climate "
     "scenarios (existing climate, SSP1 lower bound, SSP5 upper bound) — so "
@@ -29,11 +32,19 @@ from . import tool
                 "description": "Case-insensitive substring of the layer name, "
                 "e.g. 'flood 100' or 'cyclone'. Optional.",
             },
+            "climate_related": {
+                "type": "boolean",
+                "description": "true: only climate hazards; false: only geophysical "
+                "ones. The Socioeconomic layers match neither. Optional.",
+            },
         },
     },
 )
 def list_hazards(
-    conv: Conversation, category: str | None = None, search: str | None = None
+    conv: Conversation,
+    category: str | None = None,
+    search: str | None = None,
+    climate_related: bool | None = None,
 ) -> dict[str, Any]:
     items = [domain.hazard_brief(h) for h in domain.catalogue().values()]
     if category:
@@ -42,6 +53,8 @@ def list_hazards(
     if search:
         needle = search.strip().lower()
         items = [i for i in items if needle in (i["name"] or "").lower()]
+    if climate_related is not None:
+        items = [i for i in items if i["climate_related"] is climate_related]
     categories = sorted({i["category"] for i in items if i["category"]})
     return {"count": len(items), "categories": categories, "hazards": items}
 

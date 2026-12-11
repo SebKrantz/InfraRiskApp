@@ -53,6 +53,7 @@ Required columns:
 Optional columns:
 - `description`: Description of the hazard
 - `background_paper`: URL or path to background paper/metadata
+- `climate_related`: `true` for climate hazards (flood, cyclone wind, drought, rain-triggered landslides), `false` for geophysical ones (earthquakes and earthquake-triggered landslides); leave empty for exposure layers.
 
 **Note:** The CSV file uses semicolon (`;`) as delimiter, not comma.
 
