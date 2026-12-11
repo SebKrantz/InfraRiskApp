@@ -32,7 +32,7 @@ from ..api.analyze import (
     set_cached_analysis_result,
 )
 from .. import datasets, identity
-from ..api.hazards import load_hazards_dict
+from ..api.hazards import climate_related, load_hazards_dict
 from ..utils.geospatial import analyze_intersection
 
 log = logging.getLogger("infrarisk.assistant")
@@ -71,6 +71,7 @@ def hazard_brief(h: dict) -> dict[str, Any]:
         "name": _clean(h.get("hazard")),
         "unit": unit,
         "category": category,
+        "climate_related": climate_related(h),
     }
 
 
