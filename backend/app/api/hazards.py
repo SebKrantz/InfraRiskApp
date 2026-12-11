@@ -188,6 +188,15 @@ def nodata_below(hazard: Optional[Dict]) -> Optional[float]:
     return value if math.isfinite(value) else None
 
 
+def climate_related(hazard: Optional[Dict]) -> Optional[bool]:
+    """Whether the catalogue row marks the layer as a climate hazard (flood,
+    cyclone wind, drought, rain-triggered landslides: True) or a geophysical one
+    (earthquakes and the landslides they trigger: False); None for the layers that
+    are exposure, not a hazard, and wherever the column says nothing readable."""
+    value = str((hazard or {}).get("climate_related")).strip().lower()
+    return {"true": True, "false": False}.get(value)
+
+
 def nodata_note(hazard: Optional[Dict], threshold: Optional[float]) -> str:
     """What no data means for this layer and threshold, in a sentence for a result.
 
@@ -261,6 +270,8 @@ async def get_hazards():
 
             if hazard_data.get("category"):
                 hazard["category"] = hazard_data["category"]
+
+            hazard["climate_related"] = climate_related(hazard_data)
             
             hazards.append(hazard)
         
@@ -311,6 +322,8 @@ async def get_hazard_info(hazard_id: str):
 
         if hazard_data.get("category"):
             hazard_info["category"] = hazard_data["category"]
+
+        hazard_info["climate_related"] = climate_related(hazard_data)
         
         return JSONResponse(content=hazard_info)
         

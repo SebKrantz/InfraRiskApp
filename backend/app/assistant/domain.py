@@ -29,7 +29,7 @@ from ..api.analyze import (
     set_cached_analysis_result,
     set_cached_raster_values,
 )
-from ..api.hazards import load_hazards_dict
+from ..api.hazards import climate_related, load_hazards_dict
 from ..api.upload import uploaded_files
 from ..utils.geospatial import analyze_intersection
 
@@ -89,6 +89,7 @@ def hazard_brief(h: dict) -> dict[str, Any]:
         "name": _clean(h.get("hazard")),
         "unit": unit,
         "category": category,
+        "climate_related": climate_related(h),
     }
 
 
